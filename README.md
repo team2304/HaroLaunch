@@ -1,107 +1,196 @@
+<div align="center">
+
+<img src="src/main/resources/static/favicon.svg" width="72" alt="HaroLaunch logo">
+
 # HaroLaunch
 
-HaroLaunch is a developer project launchpad. This first runnable release includes the account system, web dashboard, ZIP upload and project analyzer, generated/editable README, GitHub repository publishing, publishing history, and a place to save a live deployment URL.
+**From a ZIP file to a live, shareable project.**
 
-## What this release does
+Upload your code. HaroLaunch detects the stack, writes the README, publishes it to GitHub, deploys it, and adds it to your developer portfolio.
 
-- Creates developer accounts and signs users in with short-lived bearer tokens.
-- Stores users, projects, and publishing history in PostgreSQL with Flyway migrations.
-- Accepts ZIP uploads, rejects unsafe paths, ignores common credential files, and analyzes common Java, JavaScript, Python, and static web project markers.
-- Generates an editable README and publishes a project to a new or existing GitHub repository.
-- Lets a developer save the live URL after deploying with a hosting provider.
-- Creates a shareable public portfolio page; projects only appear after the owner explicitly makes them public.
-- Generates manual hosting steps and starter configuration for static sites and Spring Boot apps.
-- Runs GitHub publishing in a bounded background worker pool, persists job results, and records interrupted jobs after a restart.
-- Includes one-click Windows start/stop launchers, project search and sorting, archive download, and project deletion.
+[![CI](https://github.com/team2304/HaroLaunch/actions/workflows/ci.yml/badge.svg)](https://github.com/team2304/HaroLaunch/actions/workflows/ci.yml)
+![Java 21](https://img.shields.io/badge/Java-21-orange?logo=openjdk)
+![Spring Boot 4](https://img.shields.io/badge/Spring%20Boot-4.2-6DB33F?logo=springboot&logoColor=white)
+![PostgreSQL](https://img.shields.io/badge/PostgreSQL-17-336791?logo=postgresql&logoColor=white)
+![Docker](https://img.shields.io/badge/Docker-ready-2496ED?logo=docker&logoColor=white)
 
-Projects belong to the signed-in account. Uploaded archives are stored under `./data/projects` when running locally, or in a Docker volume with Compose. Keep backups of this folder and the database if you need to preserve uploaded project archives.
+<img src="docs/screenshots/landing.png" alt="HaroLaunch landing page" width="900">
 
-## Run with Docker Desktop (recommended on Windows)
+</div>
 
-Install Docker Desktop once. After that, start HaroLaunch by double-clicking `Start-HaroLaunch.bat`. The launcher opens Docker Desktop if it is installed but stopped, creates a signing key if needed, builds and starts the app and private database, waits for the health endpoint, then opens the site in your browser. The first build needs an internet connection to download Maven dependencies; later starts use Docker's cached image unless the source changes.
+---
 
-Double-click `Stop-HaroLaunch.bat` when you are done. It stops the containers while preserving your account data and uploaded project archives.
+## Why
 
-For a manual start, open PowerShell in this folder.
+Finishing a side project is only half the job. Getting it **on GitHub with a decent README, deployed, and in front of recruiters** is a chore of its own: repo setup, docs, hosting config, a portfolio page. HaroLaunch turns those steps into one flow.
 
-1. Create a local environment file:
+## How it works
 
-   ```powershell
-   Copy-Item .env.example .env
-   ```
-
-2. Generate a private signing key and put it in `.env`:
-
-   ```powershell
-   $bytes = New-Object byte[] 48
-   $rng = [Security.Cryptography.RandomNumberGenerator]::Create()
-   $rng.GetBytes($bytes)
-   $secret = [Convert]::ToBase64String($bytes)
-   (Get-Content .env) -replace '^JWT_SECRET=.*$', "JWT_SECRET=$secret" | Set-Content -Encoding ascii .env
-   $rng.Dispose()
-   ```
-
-3. Build and start HaroLaunch and PostgreSQL:
-
-   ```powershell
-   docker compose up --build
-   ```
-
-4. Open [http://localhost:8080](http://localhost:8080), create an account, and upload a ZIP file.
-
-Keep that terminal open while using the app. To stop the app, press **Ctrl+C**. The database and uploaded archives are kept in Docker volumes for the next run.
-
-## Run without Docker
-
-Install JDK 21, Maven 3.6.3 or newer, and PostgreSQL 17. Create a database and user named `harolaunch`, then open PowerShell in this folder:
-
-```powershell
-Copy-Item .env.example .env
+```mermaid
+flowchart LR
+    A[📦 Upload ZIP] --> B[🔍 Analyze stack]
+    B --> C[📝 Generate README]
+    C --> D[🐙 Publish to GitHub]
+    D --> E{Static site?}
+    E -- yes --> F[🚀 GitHub Pages<br/>auto-enabled]
+    E -- no --> G[▲ Vercel / ◆ Netlify<br/>one-click deploy]
+    F --> H[🟢 Live check]
+    G --> H
+    H --> I[🌐 Public portfolio<br/>/u/your-name]
 ```
 
-Generate a secret, then replace the `JWT_SECRET` value in `.env` with the output:
+| Step | What happens |
+|---|---|
+| **Upload** | ZIP is validated (zip-slip, zip-bomb and size guards). Secrets (`.env`, keys) and junk folders (`node_modules`, `target`, `.venv`…) are dropped. A single wrapping folder is flattened. |
+| **Analyze** | Detects Spring Boot, Java, React, Vite, Next.js, Vue, Angular, Django, Python web apps, Android and static sites from marker files. |
+| **README** | Generates a README with a tech-stack table and the *real* run command for the stack. Editable, and can be regenerated with live and source links. |
+| **Publish** | Creates (or updates) a GitHub repository with a single commit through the Git Data API. Runs on a bounded background worker pool. Keeps executable bits on `mvnw`/`gradlew`. Commits `netlify.toml`, `vercel.json` or a production `Dockerfile` when the project needs one. |
+| **Deploy** | Public static sites go live on **GitHub Pages automatically**. Other frontends get **one-click Deploy to Vercel/Netlify**. Spring Boot gets a multi-stage Dockerfile. |
+| **Showcase** | A live/down health badge, a launch-progress tracker per project, and a public portfolio page at `/u/{slug}` with live-demo and source buttons. |
 
-```powershell
-$bytes = New-Object byte[] 48
-$rng = [Security.Cryptography.RandomNumberGenerator]::Create()
-$rng.GetBytes($bytes)
-[Convert]::ToBase64String($bytes)
-$rng.Dispose()
+## Screenshots
+
+| Dashboard | Project detail |
+|---|---|
+| <img src="docs/screenshots/dashboard.png" alt="Dashboard"> | <img src="docs/screenshots/project-detail.png" alt="Project detail"> |
+
+| Public portfolio |
+|---|
+| <img src="docs/screenshots/portfolio.png" alt="Portfolio" width="640"> |
+
+## Architecture
+
+```mermaid
+flowchart TB
+    subgraph Browser
+        UI[Dashboard SPA<br/>vanilla JS]
+        PF[Portfolio page<br/>/u/slug]
+    end
+    subgraph "Spring Boot 4 (Java 21)"
+        SEC[Spring Security<br/>stateless JWT filter]
+        AUTH[auth<br/>register · login · BCrypt]
+        PROJ[project<br/>upload · analyze · README · deploy guide]
+        WORK[[Async publishing pool<br/>2 workers · bounded queue]]
+        GH[github<br/>GitHubPublisher → GitHubClient]
+        DEP[deploy<br/>DeployLinks · LinkHealthChecker]
+        PORT[portfolio<br/>public read API]
+        ERR[ApiExceptionHandler<br/>RFC 7807 problem details]
+    end
+    DB[(PostgreSQL<br/>Flyway migrations)]
+    FS[(Archive storage<br/>volume)]
+    GHAPI[GitHub REST API<br/>Git Data · Pages]
+
+    UI -->|Bearer JWT| SEC --> AUTH & PROJ & DEP
+    PF --> PORT
+    PROJ --> WORK --> GH --> GHAPI
+    PROJ --> FS
+    AUTH & PROJ & PORT --> DB
 ```
 
-Set `DATABASE_PASSWORD` in `.env` to the local PostgreSQL password and start the app:
+**Package layout** (`src/main/java/com/harolaunch`)
 
-```powershell
-.\run-local.ps1
+```
+auth/        accounts, BCrypt hashing, JWT issue/verify
+common/      security config, JWT filter, problem-detail error handling
+project/     upload storage, stack analyzer, README generator, async publishing worker
+github/      GitHubClient seam (HTTP impl) + GitHubPublisher (blobs → tree → commit → ref → Pages)
+deploy/      Vercel/Netlify deploy links, SSRF-safe live-link health checker
+portfolio/   public portfolio API and /u/{slug} page route
 ```
 
-Flyway creates the database tables on first startup. Browse to [http://localhost:8080](http://localhost:8080). The `JWT_SECRET` needs to stay the same between restarts. Never commit `.env` or a real signing key.
+## Engineering highlights
 
-## Publish to GitHub
+- **Security first:** stateless JWT auth with a validated HMAC key and BCrypt passwords. Zip-slip and zip-bomb protection, secret files never published. GitHub tokens are used for a single job and **never stored or logged**. The link checker refuses loopback, private and link-local hosts (SSRF guard). Errors use RFC 7807 problem details, and internal messages never leak.
+- **Asynchronous publishing:** a bounded `ThreadPoolTaskExecutor` (2 workers, queue of 20, back-pressure on overflow). Job state is persisted, and jobs interrupted by a restart are recovered on startup.
+- **Testable design:** GitHub access sits behind a `GitHubClient` interface, so the full publish flow (repo root flattening, README replacement, executable modes, Pages enablement and failure handling) is unit-tested with Mockito and no network.
+- **Correct HTTP semantics:** 404 for missing or foreign resources, 400 for bad input, 502 for upstream GitHub failures, 500 without leaking details.
+- **Schema evolution:** versioned Flyway migrations (V1–V4), Hibernate in `validate` mode, and backward-compatible JSON for projects analyzed by older versions.
+- **Ops-ready:** multi-stage Docker image running as a non-root user, Compose with health checks, Actuator health, and CI on every push.
 
-When publishing, HaroLaunch asks for a GitHub token and uses it for that request only. It does not save the token. Create a fine-grained personal access token for your account with repository creation permission and repository contents write permission, then enter it in the publish dialog. Select access that lets the token reach the newly created repository. GitHub may require the token to be approved by an organization owner. See [GitHub's token permission guide](https://docs.github.com/en/rest/authentication/permissions-required-for-fine-grained-personal-access-tokens) and [repository API documentation](https://docs.github.com/en/rest/repos/repos).
+## Tech stack
 
-For an existing repository, provide its `owner/name` and a token with write access. HaroLaunch updates the selected branch with one commit; files that are not present in the uploaded project remain unchanged. Keep new repositories private by default in the dialog. ZIP files are limited to 100 MB upload size, 250 MB expanded size, and 5,000 entries. GitHub publishing has a lower limit of 300 files and 50 MB total, with no file over 20 MB. Common `.env*`, `.git`, key, certificate, and keystore files are excluded from GitHub uploads.
+| Layer | Technology |
+|---|---|
+| Language | Java 21 (records, pattern matching, `var`) |
+| Framework | Spring Boot 4.2: Web MVC, Security, Data JPA, Validation, Actuator |
+| Database | PostgreSQL 17, Flyway, Hibernate 7 |
+| Auth | JWT (jjwt 0.12), BCrypt |
+| Integrations | GitHub REST API (Git Data, Pages), Vercel and Netlify deploy links |
+| Frontend | Vanilla JavaScript SPA with a hand-written CSS design system |
+| Testing | JUnit 5, AssertJ, Mockito, MockMvc, embedded PostgreSQL for local runs |
+| DevOps | Docker, Docker Compose, GitHub Actions |
 
-## API overview
+## Run it
 
-- `POST /api/v1/auth/register` and `POST /api/v1/auth/login`
-- `GET /api/v1/auth/me`
-- `GET /api/v1/health`
-- `GET, POST /api/v1/projects`
-- `GET /api/v1/projects/{id}`
-- `GET /api/v1/projects/{id}/archive` and `DELETE /api/v1/projects/{id}`
-- `PUT /api/v1/projects/{id}/readme`
-- `GET /api/v1/projects/{id}/deployment-guide`
-- `PUT /api/v1/projects/{id}/portfolio`
-- `POST /api/v1/projects/{id}/publish/github`
-- `GET /api/v1/publishing-jobs`
-- `GET /api/v1/publishing-jobs/{id}`
-- `PUT /api/v1/projects/{id}/deployment`
-- `GET /api/v1/portfolio/{profileSlug}` (public profile data)
+### Option 1: Docker (recommended)
 
-Authenticated API requests use `Authorization: Bearer <accessToken>`. Health is available at `/actuator/health` too.
+```powershell
+Copy-Item .env.example .env      # then set JWT_SECRET (see below)
+docker compose up --build
+```
 
-## Scope still to build from the full specification
+Open <http://localhost:8080>. On Windows you can also double-click `Start-HaroLaunch.bat`, which creates the signing key, starts Docker and opens the browser. `Stop-HaroLaunch.bat` stops it while keeping your data.
 
-This release is a functional local MVP, not every item in the 12-week specification. Existing and new GitHub repositories are supported, but GitHub publishing still requires a user-provided token. Remaining work includes GitHub OAuth/App connection; isolated build/test workers; automatic hosting-provider adapters and deployment monitoring; a Java desktop agent and resumable folder uploads; advanced portfolio customization and version history; and the administration and analytics dashboard. Uploaded code is **not executed** by the API server.
+Generate a `JWT_SECRET` (base64, at least 32 bytes):
+
+```powershell
+[Convert]::ToBase64String((1..48 | ForEach-Object { [byte](Get-Random -Maximum 256) }))
+```
+
+### Option 2: No Docker, no database install
+
+Needs JDK 21 and Maven. This starts an embedded PostgreSQL and the app:
+
+```bash
+mvn -q test-compile exec:java -Dexec.mainClass=com.harolaunch.LocalDemoServer -Dexec.classpathScope=test
+```
+
+### Option 3: Your own PostgreSQL
+
+Create a `harolaunch` database and user, fill in `.env`, then run `.\run-local.ps1`.
+
+## Publishing to GitHub
+
+Create a [fine-grained personal access token](https://github.com/settings/personal-access-tokens/new) with **Administration**, **Contents** and **Pages** set to read & write, then paste it into the publish dialog. HaroLaunch uses it for that publish only.
+
+- **New repository:** created with your chosen visibility. A *public* static site goes live on `https://<you>.github.io/<repo>/` automatically (it can take a minute to appear).
+- **Existing repository:** files are committed on top of the chosen branch. Files not in your upload are kept.
+- **Limits:** 100 MB upload, 250 MB unpacked, 5,000 entries. Publishing allows up to 300 files / 50 MB, with no file over 20 MB.
+
+## API
+
+| Method | Path | Description |
+|---|---|---|
+| `POST` | `/api/v1/auth/register`, `/api/v1/auth/login` | Create an account or sign in (returns a JWT) |
+| `GET` | `/api/v1/auth/me` | Current user |
+| `GET` `POST` | `/api/v1/projects` | List projects / upload a ZIP (multipart) |
+| `GET` `DELETE` | `/api/v1/projects/{id}` | Project detail / delete |
+| `GET` | `/api/v1/projects/{id}/archive` | Download the original ZIP |
+| `PUT` | `/api/v1/projects/{id}/readme` | Save an edited README |
+| `POST` | `/api/v1/projects/{id}/readme/regenerate` | Rebuild the README with current links |
+| `POST` | `/api/v1/projects/{id}/publish/github` | Start an async publish (202 + job) |
+| `GET` | `/api/v1/publishing-jobs[/{id}]` | Job status, repo URL, live URL, notes |
+| `GET` | `/api/v1/projects/{id}/deployment-guide` | Steps, configs, Vercel/Netlify links |
+| `PUT` | `/api/v1/projects/{id}/deployment` | Save a live URL |
+| `GET` | `/api/v1/projects/{id}/deployment/status` | Live/down health check |
+| `PUT` | `/api/v1/projects/{id}/portfolio` | Show or hide on the public portfolio |
+| `GET` | `/api/v1/portfolio/{slug}` | Public portfolio data |
+
+## Tests
+
+```bash
+mvn verify
+```
+
+The tests cover ZIP hygiene and zip-slip rejection, stack detection, the full GitHub publish flow against a mocked client, Pages success, skip and failure paths, deploy links, SSRF-guarded health checks, README generation, error mapping and routing.
+
+## Roadmap
+
+- Sign in with GitHub (OAuth App) instead of personal access tokens
+- Isolated build workers to deploy apps with a build step without leaving HaroLaunch
+- Native hosting adapters (Render, Fly.io) with deployment status webhooks
+- Custom portfolio themes and project screenshots
+
+## Authors
+
+Built by **Harshith Sakhamuri** and **Basha Sk** · Team 2304

@@ -4,6 +4,7 @@ import java.time.Instant;
 import java.util.List;
 import com.harolaunch.auth.DeveloperAccount;
 import com.harolaunch.auth.DeveloperAccountRepository;
+import com.harolaunch.common.api.NotFoundException;
 import com.harolaunch.project.ProjectRepository;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.json.JsonMapper;
@@ -30,7 +31,7 @@ public class PortfolioController {
     @GetMapping("/{slug}")
     public PublicPortfolio get(@PathVariable String slug) {
         DeveloperAccount account = accounts.findByProfileSlug(slug)
-                .orElseThrow(() -> new IllegalArgumentException("Portfolio was not found."));
+                .orElseThrow(() -> new NotFoundException("Portfolio was not found."));
         List<PublicProject> published = projects.findAllByOwnerIdOrderByCreatedAtDesc(account.getId()).stream()
                 .filter(project -> project.isPortfolioPublic())
                 .map(project -> {

@@ -8,6 +8,7 @@ import java.util.UUID;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
+import com.harolaunch.common.api.NotFoundException;
 import com.harolaunch.github.GitHubPublisher;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.context.event.EventListener;
@@ -98,7 +99,7 @@ public class ProjectService {
 
     public PublishingJob getJob(UUID ownerId, UUID jobId) {
         return jobs.findByIdAndOwnerId(jobId, ownerId)
-                .orElseThrow(() -> new IllegalArgumentException("Publishing job was not found."));
+                .orElseThrow(() -> new NotFoundException("Publishing job was not found."));
     }
 
     @EventListener(ApplicationReadyEvent.class)
@@ -151,7 +152,7 @@ public class ProjectService {
 
     private Project owned(UUID ownerId, UUID projectId) {
         return projects.findByIdAndOwnerId(projectId, ownerId)
-                .orElseThrow(() -> new IllegalArgumentException("Project was not found."));
+                .orElseThrow(() -> new NotFoundException("Project was not found."));
     }
 
     private ProjectView view(Project project) {

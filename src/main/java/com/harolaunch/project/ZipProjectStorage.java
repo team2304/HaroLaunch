@@ -5,6 +5,7 @@ import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
+import java.util.Collection;
 import java.util.HashSet;
 import java.util.Set;
 import java.util.UUID;
@@ -18,6 +19,9 @@ import org.springframework.web.multipart.MultipartFile;
 public class ZipProjectStorage {
     private static final int MAX_ENTRIES = 5000;
     private static final long MAX_UNPACKED_BYTES = 250L * 1024 * 1024;
+    private static final Set<String> JUNK_DIRECTORIES = Set.of("node_modules", "target", "dist", "build", "out", ".venv", "venv",
+            "__pycache__", ".idea", ".vscode", ".gradle", ".next", "coverage");
+    private static final Set<String> JUNK_FILES = Set.of(".ds_store", "thumbs.db");
     private final Path root;
 
     public ZipProjectStorage(@Value("${harolaunch.storage-root:./data/projects}") String root) {
@@ -50,11 +54,14 @@ public class ZipProjectStorage {
             }
         }
         if (files.isEmpty()) throw new IllegalArgumentException("The ZIP does not contain any publishable files.");
+        String rootFolder = commonRoot(files);
+        Set<String> projectFiles = new HashSet<>();
+        for (String file : files) projectFiles.add(strip(file, rootFolder));
         Path destination = root.resolve(projectId + ".zip").normalize();
         if (!destination.startsWith(root)) throw new IllegalArgumentException("Invalid project path.");
         Files.createDirectories(root);
         try (InputStream source = upload.getInputStream()) { Files.copy(source, destination); }
-        return new StoredArchive(destination, Set.copyOf(files));
+        return new StoredArchive(destination, Set.copyOf(projectFiles));
     }
 
     public static String safeName(String name) {
@@ -67,9 +74,34 @@ public class ZipProjectStorage {
 
     public static boolean ignored(String name) {
         String lower = name.toLowerCase(java.util.Locale.ROOT);
-        String file = lower.substring(lower.lastIndexOf('/') + 1);
-        return lower.startsWith(".git/") || lower.contains("/.git/") || lower.equals(".git")
+        String[] parts = lower.split("/");
+        String file = parts[parts.length - 1];
+        for (int i = 0; i < parts.length - 1; i++)
+            if (parts[i].equals(".git") || JUNK_DIRECTORIES.contains(parts[i])) return true;
+        return file.equals(".git") || JUNK_FILES.contains(file)
                 || (file.startsWith(".env") && !file.equals(".env.example"))
                 || lower.endsWith(".pem") || lower.endsWith(".key") || lower.endsWith(".p12") || lower.endsWith(".jks");
+    }
+
+    /** Returns "folder/" when every file lives under the same single top-level folder, otherwise "". */
+    public static String commonRoot(Collection<String> files) {
+        String root = null;
+        for (String file : files) {
+            int slash = file.indexOf('/');
+            if (slash < 0) return "";
+            String first = file.substring(0, slash + 1);
+            if (root == null) root = first;
+            else if (!root.equals(first)) return "";
+        }
+        return root == null ? "" : root;
+    }
+
+    public static String strip(String path, String root) {
+        return !root.isEmpty() && path.startsWith(root) ? path.substring(root.length()) : path;
+    }
+
+    public static boolean executable(String path) {
+        String file = path.substring(path.lastIndexOf('/') + 1);
+        return file.equals("mvnw") || file.equals("gradlew") || file.endsWith(".sh");
     }
 }

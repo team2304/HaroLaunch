@@ -1,0 +1,8 @@
+.env
+.git
+.gitignore
+.dockerignore
+data/
+target/
+*.log
+README.md

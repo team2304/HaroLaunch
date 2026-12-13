@@ -1,0 +1,33 @@
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: harolaunch
+      POSTGRES_USER: harolaunch
+      POSTGRES_PASSWORD: harolaunch
+    volumes:
+      - harolaunch-postgres:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U harolaunch -d harolaunch"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+  app:
+    build: .
+    environment:
+      DATABASE_URL: jdbc:postgresql://postgres:5432/harolaunch
+      DATABASE_USERNAME: harolaunch
+      DATABASE_PASSWORD: harolaunch
+      JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in .env}
+      HAROLAUNCH_STORAGE_ROOT: /var/lib/harolaunch/projects
+    ports:
+      - "8080:8080"
+    volumes:
+      - harolaunch-projects:/var/lib/harolaunch/projects
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: unless-stopped
+volumes:
+  harolaunch-postgres:
+  harolaunch-projects:

@@ -1,0 +1,30 @@
+spring:
+  application:
+    name: harolaunch
+  datasource:
+    url: ${DATABASE_URL:jdbc:postgresql://localhost:5432/harolaunch}
+    username: ${DATABASE_USERNAME:harolaunch}
+    password: ${DATABASE_PASSWORD:harolaunch}
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+  flyway:
+    enabled: true
+  servlet:
+    multipart:
+      max-file-size: 100MB
+      max-request-size: 100MB
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics
+  endpoint:
+    health:
+      show-details: never
+harolaunch:
+  storage-root: ${HAROLAUNCH_STORAGE_ROOT:./data/projects}
+  security:
+    jwt-secret: ${JWT_SECRET}
+    jwt-lifetime: ${JWT_LIFETIME_SECONDS:3600}

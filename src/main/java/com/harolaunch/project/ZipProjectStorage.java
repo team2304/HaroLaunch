@@ -1,0 +1,75 @@
+package com.harolaunch.project;
+
+import java.io.IOException;
+import java.io.InputStream;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.Paths;
+import java.util.HashSet;
+import java.util.Set;
+import java.util.UUID;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipInputStream;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.stereotype.Component;
+import org.springframework.web.multipart.MultipartFile;
+
+@Component
+public class ZipProjectStorage {
+    private static final int MAX_ENTRIES = 5000;
+    private static final long MAX_UNPACKED_BYTES = 250L * 1024 * 1024;
+    private final Path root;
+
+    public ZipProjectStorage(@Value("${harolaunch.storage-root:./data/projects}") String root) {
+        this.root = Paths.get(root).toAbsolutePath().normalize();
+    }
+
+    public record StoredArchive(Path path, Set<String> files) {}
+
+    public StoredArchive store(MultipartFile upload, UUID projectId) throws IOException {
+        if (upload.isEmpty() || upload.getOriginalFilename() == null || !upload.getOriginalFilename().toLowerCase().endsWith(".zip"))
+            throw new IllegalArgumentException("Upload a non-empty ZIP archive.");
+        Set<String> files = new HashSet<>();
+        long expanded = 0;
+        int entries = 0;
+        try (InputStream raw = upload.getInputStream(); ZipInputStream zip = new ZipInputStream(raw)) {
+            ZipEntry entry;
+            byte[] buffer = new byte[8192];
+            while ((entry = zip.getNextEntry()) != null) {
+                if (++entries > MAX_ENTRIES) throw new IllegalArgumentException("The ZIP contains too many entries.");
+                String name = safeName(entry.getName());
+                if (!entry.isDirectory() && !ignored(name)) {
+                    if (!files.add(name)) throw new IllegalArgumentException("The ZIP contains duplicate file paths.");
+                    int read;
+                    while ((read = zip.read(buffer)) != -1) {
+                        expanded += read;
+                        if (expanded > MAX_UNPACKED_BYTES) throw new IllegalArgumentException("The uncompressed project exceeds 250 MB.");
+                    }
+                }
+                zip.closeEntry();
+            }
+        }
+        if (files.isEmpty()) throw new IllegalArgumentException("The ZIP does not contain any publishable files.");
+        Path destination = root.resolve(projectId + ".zip").normalize();
+        if (!destination.startsWith(root)) throw new IllegalArgumentException("Invalid project path.");
+        Files.createDirectories(root);
+        try (InputStream source = upload.getInputStream()) { Files.copy(source, destination); }
+        return new StoredArchive(destination, Set.copyOf(files));
+    }
+
+    public static String safeName(String name) {
+        String normalized = name.replace('\\', '/');
+        if (normalized.isBlank() || normalized.indexOf('\0') >= 0) throw new IllegalArgumentException("The ZIP contains an invalid path.");
+        if (normalized.startsWith("/") || normalized.matches("^[A-Za-z]:.*")) throw new IllegalArgumentException("The ZIP contains an absolute path.");
+        for (String part : normalized.split("/")) if (part.equals("..") || part.equals(".")) throw new IllegalArgumentException("The ZIP contains an unsafe path.");
+        return normalized;
+    }
+
+    public static boolean ignored(String name) {
+        String lower = name.toLowerCase(java.util.Locale.ROOT);
+        String file = lower.substring(lower.lastIndexOf('/') + 1);
+        return lower.startsWith(".git/") || lower.contains("/.git/") || lower.equals(".git")
+                || (file.startsWith(".env") && !file.equals(".env.example"))
+                || lower.endsWith(".pem") || lower.endsWith(".key") || lower.endsWith(".p12") || lower.endsWith(".jks");
+    }
+}

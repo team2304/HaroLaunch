@@ -7,6 +7,7 @@ const state = {
   token: sessionStorage.getItem(TOKEN_KEY),
   user: null,
   projects: [],
+  jobs: null,
   signingUp: false,
 };
 
@@ -43,7 +44,7 @@ function repoName(url) {
   return shortUrl(url).replace(/^github\.com\//, '');
 }
 
-// Project identity: a stable color per project, initials and language colors.
+// Project identity: a stable colour per name, initials and language colours.
 function hue(text) {
   let h = 0;
   for (const ch of String(text)) h = (h * 31 + ch.charCodeAt(0)) % 360;
@@ -65,43 +66,92 @@ const LANGUAGE_COLORS = {
   'c#': '#178600', dart: '#00B4AB', swift: '#F05138',
 };
 
-function language(project) {
-  const name = project.analysis?.language || 'Unknown';
-  const color = LANGUAGE_COLORS[name.split('/')[0].trim().toLowerCase()];
-  return `<span class="lang" style="--lc:${color || 'var(--text-3)'}">${esc(name.split('/')[0])}</span>`;
+const known = (value) => !!value && !/^(unknown|none)$/i.test(value);
+// Leaves out descriptions such as "Static website" or "Python web application".
+const isTool = (value) => known(value) && !/website|application|project/i.test(value);
+
+// "Kotlin/Java (Android)" becomes ["Kotlin", "Java"].
+function languages(project) {
+  return String(project.analysis?.language || '').split('/').map((l) => l.replace(/\(.*?\)/g, '').trim()).filter(known);
 }
 
-// The four stages a project moves through.
-// Every project travels the same four stops.
+function languageColor(name) {
+  return LANGUAGE_COLORS[name.toLowerCase()] || '#8c959f';
+}
+
+function language(project) {
+  const first = languages(project)[0];
+  return first ? `<span class="lang" style="--lc:${languageColor(first)}">${esc(first)}</span>` : '';
+}
+
+function langBar(project) {
+  const list = languages(project);
+  const parts = list.length ? list.map((l) => languageColor(l)) : ['#d1d9e0'];
+  return `<div class="lang-bar" title="${esc(list.join(', ') || 'Language not detected')}">${parts.map((c) => `<span style="--lc:${c}"></span>`).join('')}</div>`;
+}
+
+function framework(project) {
+  return known(project.analysis?.framework) ? project.analysis.framework : '';
+}
+
+// Shields-style badges, coloured like the ones in a README.
+const SHIELD_COLORS = { green: '#4c1', yellow: '#dfb317', grey: '#9f9f9f', blue: '#007ec6' };
+
+function shield(label, message, color = 'grey') {
+  return `<span class="shield"><span>${esc(label)}</span><span style="--c:${SHIELD_COLORS[color]}">${esc(message)}</span></span>`;
+}
+
+function hostLabel(url) {
+  const host = shortUrl(url).split('/')[0];
+  if (host.endsWith('github.io')) return 'pages';
+  if (host.endsWith('vercel.app')) return 'vercel';
+  if (host.endsWith('netlify.app')) return 'netlify';
+  return 'site';
+}
+
+function projectShields(p) {
+  let deploy = shield('deploy', 'not yet');
+  if (p.deploymentUrl) deploy = shield(hostLabel(p.deploymentUrl), 'live', 'green');
+  else if (p.repositoryUrl) deploy = shield('deploy', p.analysis?.staticSite ? 'not live' : 'pick a host', 'yellow');
+  return `<div class="badges">
+    ${shield('github', p.repositoryUrl ? 'pushed' : 'not yet', p.repositoryUrl ? 'green' : 'grey')}
+    ${deploy}
+    ${shield('portfolio', p.portfolioPublic ? 'listed' : 'hidden', p.portfolioPublic ? 'green' : 'grey')}
+  </div>`;
+}
+
+function statePill(p) {
+  if (p.deploymentUrl) return '<span class="pill live">Live</span>';
+  if (p.repositoryUrl) return '<span class="pill">On GitHub</span>';
+  return '<span class="pill wait">Not published</span>';
+}
+
+// Every project goes through the same four steps.
 const STAGES = [
-  { label: 'Upload', done: () => true },
-  { label: 'GitHub', done: (p) => !!p.repositoryUrl },
-  { label: 'Live', done: (p) => !!p.deploymentUrl },
-  { label: 'Portfolio', done: (p) => !!p.portfolioPublic },
+  { label: 'Upload', next: '', done: () => true },
+  { label: 'GitHub', next: 'Publish to GitHub', done: (p) => !!p.repositoryUrl },
+  { label: 'Live', next: 'Put it online', done: (p) => !!p.deploymentUrl },
+  { label: 'Portfolio', next: 'Add to public page', done: (p) => !!p.portfolioPublic },
 ];
 
 function currentStop(project) {
   return STAGES.findIndex((s) => !s.done(project));
 }
 
+function stepsDone(project) {
+  return STAGES.filter((s) => s.done(project)).length;
+}
+
 function stopClass(project, i) {
-  if (STAGES[i].done(project)) return i === 2 ? 'done live' : 'done';
+  if (STAGES[i].done(project)) return 'done';
   return i === currentStop(project) ? 'current' : '';
 }
 
-function miniRoute(project) {
-  const next = currentStop(project);
-  const caption = next === -1 ? 'All four stops done' : `Next stop: <b>${STAGES[next].label}</b>`;
-  return `<ol class="route mini" aria-label="${next === -1 ? 'Complete' : 'Next stop ' + STAGES[next].label}">${STAGES.map((_, i) =>
-    `<li class="stop ${stopClass(project, i)}"><span class="station"></span></li>`).join('')}</ol>
-    <div class="route-caption">${caption}</div>`;
-}
-
-// A scaled-down, non-interactive view of a deployed site inside a browser frame.
-function browserPreview(url) {
-  return `<div class="browser">
-    <div class="browser-bar"><span></span><span></span><span></span><div class="browser-url">${icon('lock')}${esc(shortUrl(url))}</div></div>
-    <div class="browser-view"><iframe src="${esc(url)}" sandbox="allow-scripts" loading="lazy" tabindex="-1" referrerpolicy="no-referrer" title="Preview of ${esc(shortUrl(url))}"></iframe></div>
+function progress(p) {
+  const next = currentStop(p);
+  return `<div class="progress" aria-label="${stepsDone(p)} of 4 steps done">
+    <div class="progress-steps">${STAGES.map((s, i) => `<span class="${s.done(p) ? 'done' : i === next ? 'next' : ''}"></span>`).join('')}</div>
+    <small>${next === -1 ? 'All four steps done' : `Next: <b>${STAGES[next].next}</b>`}</small>
   </div>`;
 }
 
@@ -249,10 +299,16 @@ async function start() {
   $('accountName').textContent = state.user.displayName;
   $('accountEmail').textContent = state.user.email;
   $('avatar').textContent = initials(state.user.displayName);
+  $('avatar').style.setProperty('--h', hue(state.user.displayName));
   $('avatar').title = `${state.user.displayName} (${state.user.email})`;
-  $('portfolioLink').href = '/u/' + encodeURIComponent(state.user.profileSlug);
+  $('portfolioLink').href = publicPath();
   await loadProjects();
+  loadJobs();
   route();
+}
+
+function publicPath() {
+  return '/u/' + encodeURIComponent(state.user.profileSlug);
 }
 
 async function loadProjects() {
@@ -261,6 +317,24 @@ async function loadProjects() {
   } catch (error) {
     toast(error.message, true);
   }
+  updateCounts();
+}
+
+async function loadJobs() {
+  try {
+    state.jobs = await api('/publishing-jobs');
+  } catch (error) {
+    state.jobs = state.jobs || [];
+  }
+  updateCounts();
+  return state.jobs;
+}
+
+function updateCounts() {
+  $('projectCount').textContent = state.projects.length;
+  const events = state.projects.length + (state.jobs || []).length;
+  $('activityCount').textContent = events;
+  $('activityCount').classList.toggle('hidden', !events);
 }
 
 // ---------------------------------------------------------------------------
@@ -273,7 +347,12 @@ function route() {
   const [section, id] = hash.split('/');
   const name = section || 'overview';
   const activeRoute = id ? 'projects' : name;
-  document.querySelectorAll('.nav a[data-route]').forEach((a) => a.classList.toggle('active', a.dataset.route === activeRoute));
+  document.querySelectorAll('.nav a[data-route]').forEach((a) => {
+    a.classList.toggle('active', a.dataset.route === activeRoute);
+    if (a.dataset.route === activeRoute) a.setAttribute('aria-current', 'page');
+    else a.removeAttribute('aria-current');
+  });
+  updateCounts();
   window.scrollTo(0, 0);
 
   if (name === 'projects' && id) return renderProject(id);
@@ -285,38 +364,23 @@ function route() {
 
 window.addEventListener('hashchange', route);
 
+// The path in the header reads like a repository path: owner / page.
 function setBreadcrumbs(...parts) {
-  $('breadcrumbs').innerHTML = parts
-    .map((part, i) => (i === parts.length - 1 ? `<b>${esc(part.label)}</b>` : `<a href="${part.href}">${esc(part.label)}</a>`))
+  const items = [{ label: state.user.profileSlug, href: '#/' }, ...parts];
+  $('breadcrumbs').innerHTML = items
+    .map((part, i) => (i === items.length - 1 ? `<b>${esc(part.label)}</b>` : `<a href="${part.href}">${esc(part.label)}</a>`))
     .join('<span class="sep">/</span>');
+  document.title = [...parts.map((p) => p.label).reverse(), 'HaroLaunch'].join(' | ');
 }
 
 // ---------------------------------------------------------------------------
-// Pages
+// Shared pieces
 // ---------------------------------------------------------------------------
 
-function projectRows(projects, compact = false) {
-  return projects.map((p) => `
-    <tr class="clickable" data-href="#/projects/${p.id}">
-      <td><div class="project-cell">${tile(p)}<div><div class="name">${esc(p.name)}</div><div class="sub">${esc(p.analysis?.framework || 'Unknown')}</div></div></div></td>
-      ${compact ? '' : `<td class="hide-sm">${language(p)}</td>`}
-      <td>${miniRoute(p)}</td>
-      <td class="hide-sm">${p.deploymentUrl
-        ? `<a class="cell-link" href="${esc(p.deploymentUrl)}" target="_blank" rel="noopener">${icon('globe', 'sm')}${esc(shortUrl(p.deploymentUrl))}</a>`
-        : p.repositoryUrl
-          ? `<a class="cell-link" href="${esc(p.repositoryUrl)}" target="_blank" rel="noopener">${icon('branch', 'sm')}${esc(repoName(p.repositoryUrl))}</a>`
-          : '<span class="subtle">None yet</span>'}</td>
-      ${compact ? '' : `<td class="hide-sm subtle nowrap">${timeAgo(p.createdAt)}</td>`}
-      <td class="right">${icon('arrow-right', 'sm row-arrow')}</td>
-    </tr>`).join('');
-}
+const newestFirst = (a, b) => new Date(b.createdAt) - new Date(a.createdAt);
 
-function projectTable(projects, compact = false) {
-  return `
-    <table class="table">
-      <thead><tr><th>Project</th>${compact ? '' : '<th class="hide-sm">Language</th>'}<th>Route</th><th class="hide-sm">Link</th>${compact ? '' : '<th class="hide-sm">Added</th>'}<th></th></tr></thead>
-      <tbody>${projectRows(projects, compact)}</tbody>
-    </table>`;
+function plural(n, word, many = word + 's') {
+  return `${n} ${n === 1 ? word : many}`;
 }
 
 function emptyProjects() {
@@ -324,75 +388,204 @@ function emptyProjects() {
     <div class="empty">
       <h3>No projects yet</h3>
       <p>Upload a ZIP file of a project to get started. You can also drop the file anywhere on this page.</p>
-      <button class="btn primary" data-action="new-project">${icon('plus', 'sm')}New project</button>
+      <button class="btn primary" data-action="new-project">${icon('plus')}New project</button>
     </div>`;
 }
 
-const JOB_BADGES = {
-  SUCCEEDED: ['ok', 'check', 'Published'],
-  FAILED: ['error', 'alert', 'Failed to publish'],
-  RUNNING: ['', 'refresh', 'Publishing'],
-};
-
-function feedItem(job) {
-  const project = state.projects.find((p) => p.id === job.projectId);
-  const [cls, glyph, verb] = JOB_BADGES[job.status] || ['', 'clock', job.status];
-  const target = job.deploymentUrl ? shortUrl(job.deploymentUrl) : job.repositoryUrl ? repoName(job.repositoryUrl) : '';
-  return `<li><span class="badge ${cls}">${icon(glyph)}</span>
-    <p><b>${verb}</b> ${esc(project?.name || 'a deleted project')}${target ? `<br><span class="subtle">${esc(target)}</span>` : ''}</p>
-    <time>${timeAgo(job.createdAt)}</time></li>`;
+function repoCard(p) {
+  return `
+    <article class="repo-card" data-href="#/projects/${p.id}">
+      <div class="top">${icon('repo')}<a class="name" href="#/projects/${p.id}">${esc(p.name)}</a>${statePill(p)}</div>
+      <p>${esc(p.description || 'No description yet.')}</p>
+      ${projectShields(p)}
+      ${langBar(p)}
+      <div class="foot">${language(p)}${framework(p) ? `<span>${esc(framework(p))}</span>` : ''}<time>${timeAgo(p.createdAt)}</time></div>
+    </article>`;
 }
 
-function plural(n, word) {
-  return `${n} ${word}${n === 1 ? '' : 's'}`;
+function repoItem(p) {
+  return `
+    <li class="repo-item" data-href="#/projects/${p.id}">
+      <div>
+        <h3><a href="#/projects/${p.id}">${esc(p.name)}</a>${statePill(p)}</h3>
+        <p>${esc(p.description || 'No description yet.')}</p>
+        <div class="meta">
+          ${language(p)}
+          ${framework(p) ? `<span>${esc(framework(p))}</span>` : ''}
+          ${p.repositoryUrl ? `<a href="${esc(p.repositoryUrl)}" target="_blank" rel="noopener">${icon('branch', 'sm')}${esc(repoName(p.repositoryUrl))}</a>` : ''}
+          ${p.deploymentUrl ? `<a href="${esc(p.deploymentUrl)}" target="_blank" rel="noopener">${icon('globe', 'sm')}${esc(shortUrl(p.deploymentUrl))}</a>` : ''}
+          <span>Added ${timeAgo(p.createdAt)}</span>
+        </div>
+      </div>
+      ${progress(p)}
+    </li>`;
 }
 
-function renderOverview() {
-  setBreadcrumbs({ label: 'Overview' });
-  const p = state.projects;
+// Uploads and publishes merged into one list, newest first.
+function activityEvents(jobs) {
+  const uploads = state.projects.map((p) => ({ kind: 'upload', at: p.createdAt, project: p }));
+  const publishes = jobs.map((job) => ({ kind: 'job', at: job.createdAt, job, project: state.projects.find((p) => p.id === job.projectId) }));
+  return [...uploads, ...publishes].sort((a, b) => new Date(b.at) - new Date(a.at));
+}
+
+function projectLink(project) {
+  return project ? `<a class="name" href="#/projects/${project.id}">${esc(project.name)}</a>` : '<b>a deleted project</b>';
+}
+
+function timelineItem(event) {
+  const when = `<time title="${esc(new Date(event.at).toLocaleString())}">${timeAgo(event.at)}</time>`;
+  if (event.kind === 'upload') {
+    const p = event.project;
+    const found = [framework(p), languages(p).join(', ')].filter(Boolean).join(' in ');
+    return `<li><span class="mark">${icon('upload', 'sm')}</span>
+      <div><p>Uploaded ${projectLink(p)}</p><div class="note">${esc(p.originalFilename || '')}${found ? `. Detected ${esc(found)}.` : ''}</div></div>${when}</li>`;
+  }
+  const { job, project } = event;
+  if (job.status === 'SUCCEEDED') {
+    return `<li><span class="mark ok">${icon('check', 'sm')}</span>
+      <div><p>Published ${projectLink(project)} to GitHub</p>
+        <div class="links">
+          ${job.repositoryUrl ? `<a href="${esc(job.repositoryUrl)}" target="_blank" rel="noopener">${icon('branch', 'sm')}${esc(repoName(job.repositoryUrl))}</a>` : ''}
+          ${job.deploymentUrl ? `<a href="${esc(job.deploymentUrl)}" target="_blank" rel="noopener">${icon('globe', 'sm')}${esc(shortUrl(job.deploymentUrl))}</a>` : ''}
+        </div>
+        ${job.note ? `<div class="note">${esc(job.note)}</div>` : ''}</div>${when}</li>`;
+  }
+  if (job.status === 'FAILED') {
+    return `<li><span class="mark error">${icon('x', 'sm')}</span>
+      <div><p>Publishing ${projectLink(project)} failed</p><div class="error-text">${esc(job.errorMessage || 'Publishing failed.')}</div></div>${when}</li>`;
+  }
+  return `<li><span class="mark run">${icon('refresh', 'sm')}</span><div><p>Publishing ${projectLink(project)} to GitHub</p></div>${when}</li>`;
+}
+
+function timeline(events) {
+  return `<ul class="timeline">${events.map(timelineItem).join('')}</ul>`;
+}
+
+// A year of uploads and publishes, one square per day, like a contribution graph.
+function launchGraph(jobs) {
+  const dayKey = (d) => `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
+  const counts = {};
+  const dates = [...state.projects.map((p) => p.createdAt), ...jobs.map((j) => j.createdAt)];
+  dates.forEach((iso) => { const k = dayKey(new Date(iso)); counts[k] = (counts[k] || 0) + 1; });
+
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  const start = new Date(today);
+  start.setDate(start.getDate() - 52 * 7 - today.getDay());
+  const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  const cells = [];
+  let lastMonth = -1;
+  for (let week = 0; week < 53; week++) {
+    const first = new Date(start);
+    first.setDate(start.getDate() + week * 7);
+    if (first.getMonth() !== lastMonth) {
+      // skip a label squeezed into the first column or the last few weeks
+      if (week > 0 && week < 51) cells.push(`<span class="month" style="grid-column:${week + 2}/span 4">${months[first.getMonth()]}</span>`);
+      lastMonth = first.getMonth();
+    }
+    for (let day = 0; day < 7; day++) {
+      const date = new Date(start);
+      date.setDate(start.getDate() + week * 7 + day);
+      if (date > today) continue;
+      const n = counts[dayKey(date)] || 0;
+      const level = n === 0 ? 0 : n === 1 ? 1 : n === 2 ? 2 : n <= 4 ? 3 : 4;
+      const label = `${n ? plural(n, 'upload or publish', 'uploads and publishes') : 'Nothing'} on ${date.toLocaleDateString(undefined, { month: 'long', day: 'numeric' })}`;
+      cells.push(`<i style="grid-column:${week + 2};grid-row:${day + 2}" data-l="${level}" title="${label}"></i>`);
+    }
+  }
+  const days = [['Mon', 3], ['Wed', 5], ['Fri', 7]].map(([d, row]) => `<span class="day" style="grid-row:${row}">${d}</span>`).join('');
+  return `<div class="graph">
+    <div class="graph-grid" role="img" aria-label="${plural(dates.length, 'upload or publish', 'uploads and publishes')} in the last year">${days}${cells.join('')}</div>
+    <div class="graph-meta"><span>Each square is a day. The darker it is, the more you uploaded or published.</span>
+      <span class="scale">Less<i style="background:#eff2f5"></i><i style="background:#aceebb"></i><i style="background:#4ac26b"></i><i style="background:#2da44e"></i><i style="background:#116329"></i>More</span></div>
+  </div>`;
+}
+
+// ---------------------------------------------------------------------------
+// Pages
+// ---------------------------------------------------------------------------
+
+async function renderOverview() {
+  setBreadcrumbs();
+  document.title = 'HaroLaunch';
+  const u = state.user;
+  const p = [...state.projects].sort(newestFirst);
   const count = (fn) => p.filter(fn).length;
-  const first = state.user.displayName.split(' ')[0];
-  const waiting = p.filter((x) => currentStop(x) !== -1);
-  const summary = p.length
-    ? `You have <b>${plural(p.length, 'project')}</b>. <b>${count((x) => x.repositoryUrl)}</b> on GitHub, <b>${count((x) => x.deploymentUrl)}</b> live and <b>${count((x) => x.portfolioPublic)}</b> on your portfolio.`
-    : 'Nothing here yet. Start by uploading a project as a ZIP file.';
+  const onGitHub = count((x) => x.repositoryUrl);
+  const live = count((x) => x.deploymentUrl);
+  const listed = count((x) => x.portfolioPublic);
+  const stack = [...new Set(p.flatMap((x) => [...languages(x), x.analysis?.framework, x.analysis?.buildTool]).filter(isTool))];
+  const waiting = p.find((x) => currentStop(x) !== -1);
+  const first = u.displayName.split(' ')[0];
+  const verb = (n) => (n === 1 ? 'is' : 'are');
+  const intro = p.length
+    ? `You have ${plural(p.length, 'project')} here. ${onGitHub} ${verb(onGitHub)} on GitHub, ${live} ${verb(live)} live and ${listed} ${verb(listed)} on your public page.`
+    : 'Nothing here yet. Upload a project as a ZIP file and it will show up on this page.';
+  const nextStep = waiting ? STAGES[currentStop(waiting)].next : '';
+
   $('content').innerHTML = `
-    <div class="page-header">
-      <div><h1>Hi ${esc(first)}</h1><p class="summary">${summary}</p></div>
-    </div>
-    <div class="overview-grid">
+    <div class="profile-page">
+      <aside class="profile">
+        <div class="big-avatar" style="--h:${hue(u.displayName)}">${esc(initials(u.displayName))}</div>
+        <h1>${esc(u.displayName)}</h1>
+        <div class="handle">${esc(u.profileSlug)}</div>
+        <a class="btn block" href="${publicPath()}" target="_blank" rel="noopener">View public page</a>
+        <div class="stats">${icon('repo', 'sm')}<span><b>${p.length}</b> ${p.length === 1 ? 'project' : 'projects'}</span><span><b>${live}</b> live</span><span><b>${listed}</b> listed</span></div>
+        <ul>
+          <li>${icon('mail', 'sm')}<span>${esc(u.email)}</span></li>
+          <li>${icon('link', 'sm')}<a href="${publicPath()}" target="_blank" rel="noopener">${esc(location.host + publicPath())}</a></li>
+        </ul>
+        ${stack.length ? `<h2>Stack</h2><div class="topics">${stack.map((t) => `<span class="topic">${esc(t)}</span>`).join('')}</div>` : ''}
+      </aside>
       <div>
-        <div class="section-title"><h2>${waiting.length ? 'Still on the way' : 'Your projects'}</h2>${p.length ? '<a href="#/projects">All projects</a>' : ''}</div>
-        <div class="panel">${p.length ? projectTable((waiting.length ? waiting : p).slice(0, 6), true) : emptyProjects()}</div>
-      </div>
-      <div>
-        <div class="section-title"><h2>Recent publishes</h2></div>
-        <div id="overviewFeed"><p class="subtle">Loading…</p></div>
+        <div class="box readme-card">
+          <div class="box-header"><h2>${esc(u.profileSlug)} / README.md</h2></div>
+          <div class="intro">
+            <h3>Hi, ${esc(first)}</h3>
+            <p>${intro}</p>
+            ${waiting ? `<p>Up next: <a href="#/projects/${waiting.id}">${esc(waiting.name)}</a>. The next step is <b>${esc(nextStep.charAt(0).toLowerCase() + nextStep.slice(1))}</b>.</p>` : ''}
+            <div class="badges">${shield('projects', p.length, 'blue')}${shield('on github', onGitHub, onGitHub ? 'green' : 'grey')}${shield('live', live, live ? 'green' : 'grey')}${shield('public page', listed, listed ? 'green' : 'grey')}</div>
+          </div>
+        </div>
+        <div class="section-title"><h2>Projects</h2>${p.length > 6 ? '<a href="#/projects">All projects</a>' : ''}</div>
+        ${p.length ? `<div class="cards">${p.slice(0, 6).map(repoCard).join('')}</div>` : `<div class="box">${emptyProjects()}</div>`}
+        <div class="section-title"><h2 id="graphTitle">Launch activity</h2></div>
+        <div class="box" id="graphBox">${launchGraph(state.jobs || [])}</div>
+        <div class="section-title"><h2>Recent activity</h2><a href="#/activity">All activity</a></div>
+        <div class="box" id="overviewFeed"><div class="empty"><p>Loading activity…</p></div></div>
       </div>
     </div>`;
-  api('/publishing-jobs').then((jobs) => {
-    const feed = $('overviewFeed');
-    if (!feed) return;
-    feed.innerHTML = jobs.length
-      ? `<ul class="feed">${jobs.slice(0, 6).map(feedItem).join('')}</ul><p style="margin:12px 0 0"><a href="#/activity">See all activity</a></p>`
-      : '<p class="muted" style="margin:0">Nothing published yet. When you send a project to GitHub it shows up here.</p>';
-  }).catch(() => {});
+
+  const jobs = await loadJobs();
+  if (!$('overviewFeed')) return;
+  $('graphTitle').textContent = `${plural(state.projects.length, 'upload')} and ${plural(jobs.length, 'publish', 'publishes')} in the last year`;
+  $('graphBox').innerHTML = launchGraph(jobs);
+  const events = activityEvents(jobs);
+  $('overviewFeed').innerHTML = events.length
+    ? timeline(events.slice(0, 5))
+    : '<div class="empty"><p>Nothing yet. Uploads and publishes show up here.</p></div>';
 }
 
 function renderProjects() {
   setBreadcrumbs({ label: 'Projects' });
+  const p = state.projects;
+  const live = p.filter((x) => x.deploymentUrl).length;
+  const waiting = p.filter((x) => currentStop(x) !== -1).length;
   $('content').innerHTML = `
-    <div class="page-header">
-      <div><h1>Projects</h1><p>${state.projects.length} project${state.projects.length === 1 ? '' : 's'} in your workspace.</p></div>
+    <div class="page-head">
+      <div><h1>Projects</h1><p>${p.length ? `${plural(p.length, 'project')}. ${live} running online, ${waiting} with a step left to do.` : 'Everything you upload lives here.'}</p></div>
     </div>
-    ${state.projects.length ? `
-      <div class="toolbar">
-        <input class="input" id="projectSearch" type="search" placeholder="Filter by name or framework">
-        <select class="input" id="projectSort" aria-label="Sort">
-          <option value="newest">Newest</option><option value="oldest">Oldest</option><option value="name">Name</option>
-        </select>
-      </div>
-      <div class="panel" id="projectList">${projectTable(state.projects)}</div>` : `<div class="panel">${emptyProjects()}</div>`}`;
+    <div class="box">
+      ${p.length ? `
+        <div class="list-toolbar">
+          <input class="input" id="projectSearch" type="search" placeholder="Find a project" aria-label="Find a project">
+          <select class="input" id="projectSort" aria-label="Sort">
+            <option value="newest">Newest</option><option value="oldest">Oldest</option><option value="name">Name</option><option value="progress">Least done</option>
+          </select>
+          <span class="count" id="listCount"></span>
+        </div>
+        <ul class="repo-list" id="projectList"></ul>` : emptyProjects()}
+    </div>`;
 
   const search = $('projectSearch');
   if (!search) return;
@@ -400,58 +593,50 @@ function renderProjects() {
     const query = search.value.trim().toLowerCase();
     const sort = $('projectSort').value;
     const list = state.projects
-      .filter((p) => [p.name, p.description, p.analysis?.framework, p.analysis?.language].join(' ').toLowerCase().includes(query))
-      .sort((a, b) => (sort === 'name' ? a.name.localeCompare(b.name) : (new Date(b.createdAt) - new Date(a.createdAt)) * (sort === 'oldest' ? -1 : 1)));
-    $('projectList').innerHTML = list.length ? projectTable(list) : '<div class="empty"><p>No projects match this filter.</p></div>';
+      .filter((x) => [x.name, x.description, x.analysis?.framework, x.analysis?.language].join(' ').toLowerCase().includes(query))
+      .sort((a, b) => {
+        if (sort === 'name') return a.name.localeCompare(b.name);
+        if (sort === 'progress') return stepsDone(a) - stepsDone(b) || newestFirst(a, b);
+        return newestFirst(a, b) * (sort === 'oldest' ? -1 : 1);
+      });
+    $('listCount').textContent = query ? `${list.length} of ${state.projects.length}` : '';
+    $('projectList').innerHTML = list.length ? list.map(repoItem).join('') : '<li class="empty"><p>No projects match this search.</p></li>';
   };
+  update();
   search.addEventListener('input', update);
   $('projectSort').addEventListener('change', update);
 }
 
 async function renderActivity() {
   setBreadcrumbs({ label: 'Activity' });
-  $('content').innerHTML = '<div class="page-header"><div><h1>Activity</h1><p>Every publish to GitHub, newest first.</p></div></div><div class="panel"><div class="empty"><p>Loading…</p></div></div>';
-  let jobs;
-  try {
-    jobs = await api('/publishing-jobs');
-  } catch (error) {
-    return toast(error.message, true);
-  }
-  const statusLabel = { SUCCEEDED: '<span class="status ok">Published</span>', FAILED: '<span class="status error">Failed</span>', RUNNING: '<span class="status pending">Publishing</span>' };
-  const rows = jobs.map((job) => {
-    const project = state.projects.find((p) => p.id === job.projectId);
-    let result = '<span class="subtle">In progress</span>';
-    if (job.status === 'FAILED') result = `<span class="muted">${esc(job.errorMessage || 'Publishing failed.')}</span>`;
-    if (job.status === 'SUCCEEDED') {
-      result = `<a class="cell-link" href="${esc(job.repositoryUrl)}" target="_blank" rel="noopener">${icon('branch', 'sm')}${esc(repoName(job.repositoryUrl))}</a>`;
-      if (job.deploymentUrl) result += `<br><a class="cell-link" href="${esc(job.deploymentUrl)}" target="_blank" rel="noopener">${icon('globe', 'sm')}${esc(shortUrl(job.deploymentUrl))}</a>`;
-      if (job.note) result += `<div class="sub">${esc(job.note)}</div>`;
-    }
-    return `<tr>
-      <td>${project ? `<a href="#/projects/${project.id}" class="name">${esc(project.name)}</a>` : '<span class="subtle">Deleted project</span>'}</td>
-      <td>${statusLabel[job.status] || esc(job.status)}</td>
-      <td>${result}</td>
-      <td class="hide-sm subtle">${timeAgo(job.createdAt)}</td>
-    </tr>`;
-  }).join('');
-  $('content').querySelector('.panel').innerHTML = jobs.length
-    ? `<table class="table"><thead><tr><th>Project</th><th>Status</th><th>Result</th><th class="hide-sm">When</th></tr></thead><tbody>${rows}</tbody></table>`
-    : '<div class="empty"><h3>Nothing published yet</h3><p>When you publish a project to GitHub it will show up here.</p></div>';
+  $('content').innerHTML = `
+    <div class="page-head"><div><h1>Activity</h1><p>Every upload and every publish to GitHub, newest first.</p></div></div>
+    <div class="box" id="activityList"><div class="empty"><p>Loading activity…</p></div></div>`;
+  const jobs = await loadJobs();
+  const box = $('activityList');
+  if (!box) return;
+  const events = activityEvents(jobs);
+  box.innerHTML = events.length
+    ? timeline(events)
+    : '<div class="empty"><h3>Nothing yet</h3><p>Upload a project and it will show up here, along with every publish to GitHub.</p></div>';
 }
 
 function renderGuide() {
   setBreadcrumbs({ label: 'Guide' });
   $('content').innerHTML = `
-    <div class="page-header"><div><h1>Guide</h1><p>How to get a project from your computer to a live link.</p></div></div>
-    <div class="doc">
-      <ol>
-        <li><b>Zip your project.</b> You don't need to remove node_modules, build output or .env files. They are skipped automatically.</li>
-        <li><b>Upload it.</b> HaroLaunch detects the language, framework and build tool, and writes a README you can edit.</li>
-        <li><b>Create a GitHub token.</b> Use a <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener">fine-grained personal access token</a> with read and write access to Administration, Contents and Pages. It is only used for the publish you start.</li>
-        <li><b>Publish.</b> Static sites published to a public repository are deployed to GitHub Pages automatically. For React, Vue or Spring Boot projects, open the project and use the Vercel or Netlify button. Build settings are already in the repository.</li>
-        <li><b>Share it.</b> Turn on "Show on portfolio" for the projects you want on your public page.</li>
-      </ol>
-      <div class="notice">${icon('alert')}<div>Uploaded code is never run on the HaroLaunch server. Builds happen on GitHub Pages or the host you choose.</div></div>
+    <div class="page-head"><div><h1>Guide</h1><p>How to get a project from your computer to a live link.</p></div></div>
+    <div class="box guide-box">
+      <div class="box-header"><h2>${icon('book')}Launching a project</h2></div>
+      <div class="doc">
+        <ol>
+          <li><b>Zip your project.</b> You don't need to remove node_modules, build output or .env files. They are skipped automatically.</li>
+          <li><b>Upload it.</b> HaroLaunch detects the language, framework and build tool, and writes a README you can edit.</li>
+          <li><b>Create a GitHub token.</b> Use a <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener">fine-grained personal access token</a> with read and write access to Administration, Contents and Pages. It is only used for the publish you start.</li>
+          <li><b>Publish.</b> Static sites published to a public repository are deployed to GitHub Pages automatically. For React, Vue or Spring Boot projects, open the project and use the Vercel or Netlify button. Build settings are already in the repository.</li>
+          <li><b>Share it.</b> Turn on "Show on public page" for the projects you want people to see.</li>
+        </ol>
+        <div class="notice warn">${icon('alert')}<div>Uploaded code is never run on the HaroLaunch server. Builds happen on GitHub Pages or the host you choose.</div></div>
+      </div>
     </div>`;
 }
 
@@ -460,17 +645,17 @@ function stepper(project) {
     esc(project.originalFilename || ''),
     project.repositoryUrl ? esc(repoName(project.repositoryUrl)) : 'Not published yet',
     project.deploymentUrl ? esc(shortUrl(project.deploymentUrl)) : 'Not online yet',
-    project.portfolioPublic ? 'Listed on your page' : 'Not listed',
+    project.portfolioPublic ? 'Listed on your public page' : 'Not listed',
   ];
   const actions = [
     '',
-    '<button class="btn primary stop-action" data-stop="github">Publish to GitHub</button>',
-    `<button class="btn stop-action" data-stop="live">${project.repositoryUrl ? 'Choose a host' : 'Add a URL'}</button>`,
-    '<button class="btn stop-action" data-stop="portfolio">Add to portfolio</button>',
+    `<button class="btn primary sm stop-action" data-stop="github">${icon('branch', 'sm')}Publish to GitHub</button>`,
+    `<button class="btn sm stop-action" data-stop="live">${project.repositoryUrl ? 'Choose a host' : 'Add a URL'}</button>`,
+    '<button class="btn sm stop-action" data-stop="portfolio">Add to public page</button>',
   ];
   const next = currentStop(project);
   return `<ol class="route large">${STAGES.map((stage, i) => `
-    <li class="stop ${stopClass(project, i)}"><span class="station"></span>
+    <li class="stop ${stopClass(project, i)}"><span class="station">${stage.done(project) ? icon('check', 'sm') : ''}</span>
       <b>${stage.label}</b><small>${details[i]}</small>${i === next ? actions[i] : ''}</li>`).join('')}</ol>`;
 }
 
@@ -492,7 +677,7 @@ async function renderProject(id) {
   } catch (error) {
     if (!project) {
       setBreadcrumbs({ label: 'Projects', href: '#/projects' }, { label: 'Not found' });
-      $('content').innerHTML = '<div class="empty"><h3>Project not found</h3><p>It may have been deleted.</p><a class="btn" href="#/projects">Back to projects</a></div>';
+      $('content').innerHTML = '<div class="page-head"><div><h1>Project not found</h1><p>It may have been deleted.</p></div></div><a class="btn" href="#/projects">Back to projects</a>';
       return;
     }
   }
@@ -501,49 +686,83 @@ async function renderProject(id) {
 
   let deploySection;
   if (a.staticSite && !project.deploymentUrl) {
-    deploySection = '<p>This is a static site. Publish it to a public repository and it will be deployed to GitHub Pages automatically.</p>';
+    deploySection = '<p class="muted">This is a static site. Publish it to a public repository and it will be deployed to GitHub Pages automatically.</p>';
   } else if (!project.repositoryUrl) {
-    deploySection = '<p>Publish the project to GitHub first. You can then deploy it to Vercel or Netlify in one step.</p>';
+    deploySection = '<p class="muted">Publish the project to GitHub first. You can then deploy it to Vercel or Netlify in one step.</p>';
   } else if (!a.staticSite) {
     const repo = encodeURIComponent(project.repositoryUrl);
-    deploySection = `<p>Import the repository into a host. Build settings are included in the repository.</p>
+    deploySection = `<p class="muted">Import the repository into a host. Build settings are included in the repository.</p>
       <div class="button-row">
-        <a class="btn" target="_blank" rel="noopener" href="https://vercel.com/new/clone?repository-url=${repo}">Deploy to Vercel</a>
-        <a class="btn" target="_blank" rel="noopener" href="https://app.netlify.com/start/deploy?repository=${repo}">Deploy to Netlify</a>
+        <a class="btn sm" target="_blank" rel="noopener" href="https://vercel.com/new/clone?repository-url=${repo}">Deploy to Vercel</a>
+        <a class="btn sm" target="_blank" rel="noopener" href="https://app.netlify.com/start/deploy?repository=${repo}">Deploy to Netlify</a>
       </div>`;
   } else {
-    deploySection = '<p>Deployed with GitHub Pages.</p>';
+    deploySection = '<p class="muted">Deployed with GitHub Pages.</p>';
   }
 
+  const topics = [...languages(project), a.framework, a.buildTool, a.staticSite ? 'static site' : ''].filter(isTool);
+  const files = a.detectedFiles || [];
+
   $('content').innerHTML = `
-    <div class="page-header">
-      <div class="project-cell">${tile(project, 'lg')}<div><h1>${esc(project.name)}</h1><p>${esc(project.description || 'No description.')}</p></div></div>
-      <div class="actions">
-        <button class="btn" data-action="download">${icon('download', 'sm')}Download</button>
-        <button class="btn danger" data-action="delete">${icon('trash', 'sm')}Delete</button>
-        <button class="btn primary" data-action="publish">${icon('branch', 'sm')}${project.repositoryUrl ? 'Publish again' : 'Publish to GitHub'}</button>
-      </div>
-    </div>
-    ${stepper(project)}
-    <div class="detail">
-      <div>
-      ${project.deploymentUrl ? `<div class="preview-panel">
-        <div class="preview-meta"><h2>Live site</h2><a class="btn" href="${esc(project.deploymentUrl)}" target="_blank" rel="noopener">${icon('external', 'sm')}Visit</a></div>
-        ${browserPreview(project.deploymentUrl)}
-      </div>` : ''}
-      <div class="panel">
-        <div class="panel-header">
-          <h2>README.md</h2>
-          <div class="button-row">
-            <button class="btn ghost" data-action="regenerate" title="Rebuild from the detected stack and current links">${icon('refresh', 'sm')}Regenerate</button>
-            <button class="btn" data-action="edit-readme">${icon('edit', 'sm')}Edit</button>
-          </div>
+    <div class="repo-head">
+      <div class="repo-title">
+        ${tile(project, 'lg')}
+        <h1><a href="#/" style="color:inherit">${esc(state.user.profileSlug)}</a> / <b>${esc(project.name)}</b></h1>
+        ${statePill(project)}
+        <div class="actions">
+          <button class="btn" data-action="download">${icon('download')}Download</button>
+          <button class="btn danger" data-action="delete">${icon('trash')}Delete</button>
+          <button class="btn primary" data-action="publish">${icon('branch')}${project.repositoryUrl ? 'Publish again' : 'Publish to GitHub'}</button>
         </div>
-        <div class="markdown">${renderMarkdown(project.readme)}</div>
       </div>
+      <p>${esc(project.description || 'No description yet.')}</p>
+    </div>
+    <div class="repo-layout">
+      <div>
+        <div class="box">
+          <div class="box-header"><h2>${icon('check')}Launch checklist</h2><span class="subtle" id="stepCount">${stepsDone(project)} of 4 done</span></div>
+          ${stepper(project)}
+        </div>
+        ${project.deploymentUrl ? `<div class="box">
+          <div class="box-header"><span class="url-chip">${icon('lock')}${esc(shortUrl(project.deploymentUrl))}</span><a class="btn sm" href="${esc(project.deploymentUrl)}" target="_blank" rel="noopener">${icon('external', 'sm')}Visit</a></div>
+          <div class="browser-view"><iframe src="${esc(project.deploymentUrl)}" sandbox="allow-scripts" loading="lazy" tabindex="-1" referrerpolicy="no-referrer" title="Preview of ${esc(shortUrl(project.deploymentUrl))}"></iframe></div>
+        </div>` : ''}
+        <div class="box">
+          <div class="box-header">
+            <h2>${icon('book')}README.md</h2>
+            <div class="button-row">
+              <button class="btn ghost sm" data-action="regenerate" title="Rebuild from the detected stack and current links">${icon('refresh', 'sm')}Regenerate</button>
+              <button class="btn sm" data-action="edit-readme">${icon('edit', 'sm')}Edit</button>
+            </div>
+          </div>
+          <div class="markdown">${renderMarkdown(project.readme)}</div>
+        </div>
       </div>
-      <div class="panel">
-        <div class="side-section">
+      <aside class="box about">
+        <section>
+          <h2>About</h2>
+          <p>${esc(project.description || 'No description yet.')}</p>
+          <ul class="link-list">
+            ${project.deploymentUrl ? `<li>${icon('globe')}<div><a href="${esc(project.deploymentUrl)}" target="_blank" rel="noopener">${esc(shortUrl(project.deploymentUrl))}</a><div id="liveStatus"><span class="status pending">Checking</span></div></div></li>` : ''}
+            ${project.repositoryUrl ? `<li>${icon('repo')}<a href="${esc(project.repositoryUrl)}" target="_blank" rel="noopener">${esc(repoName(project.repositoryUrl))}</a></li>` : ''}
+          </ul>
+          ${topics.length ? `<div class="topics">${topics.map((t) => `<span class="topic">${esc(t)}</span>`).join('')}</div>` : ''}
+          <div class="button-row" style="margin-top:14px">
+            <button class="btn sm" data-action="set-url">${project.deploymentUrl ? 'Change URL' : 'Add URL'}</button>
+            <button class="btn sm" data-action="guide">Deployment guide</button>
+          </div>
+        </section>
+        <section>
+          <label class="toggle-row">
+            <span><b>Show on public page</b><small>Listed at ${esc(publicPath())}</small></span>
+            <span class="switch"><input type="checkbox" id="portfolioToggle" ${project.portfolioPublic ? 'checked' : ''}><span></span></span>
+          </label>
+        </section>
+        <section>
+          <h3>Deploy</h3>
+          ${deploySection}
+        </section>
+        <section>
           <h3>Details</h3>
           <dl class="kv">
             <div><dt>Framework</dt><dd>${esc(a.framework || 'Unknown')}</dd></div>
@@ -552,32 +771,9 @@ async function renderProject(id) {
             <div><dt>Run with</dt><dd><code>${esc(a.runCommand || 'See project files')}</code></dd></div>
             <div><dt>Uploaded</dt><dd>${esc(project.originalFilename)}<div class="subtle">${timeAgo(project.createdAt)}</div></dd></div>
           </dl>
-          <details class="files"><summary>${(a.detectedFiles || []).length} key files detected</summary><ul>${(a.detectedFiles || []).map((f) => `<li>${esc(f)}</li>`).join('')}</ul></details>
-        </div>
-        <div class="side-section">
-          <h3>Links</h3>
-          <dl class="kv">
-            <div><dt>Repository</dt><dd>${project.repositoryUrl ? `<a href="${esc(project.repositoryUrl)}" target="_blank" rel="noopener">${esc(repoName(project.repositoryUrl))}</a>` : '<span class="subtle">Not published</span>'}</dd></div>
-            <div><dt>Deployment</dt><dd>${project.deploymentUrl
-              ? `<a href="${esc(project.deploymentUrl)}" target="_blank" rel="noopener">${esc(shortUrl(project.deploymentUrl))}</a><div id="liveStatus" class="subtle">Checking…</div>`
-              : '<span class="subtle">None</span>'}</dd></div>
-          </dl>
-          <div class="button-row" style="margin-top:10px">
-            <button class="btn ghost" data-action="set-url">${project.deploymentUrl ? 'Change URL' : 'Add URL'}</button>
-            <button class="btn ghost" data-action="guide">Deployment guide</button>
-          </div>
-        </div>
-        <div class="side-section">
-          <h3>Deploy</h3>
-          ${deploySection}
-        </div>
-        <div class="side-section">
-          <label class="row-between" style="display:flex;align-items:center;justify-content:space-between;gap:12px;cursor:pointer">
-            <span><b style="font-weight:500">Show on portfolio</b><br><span class="subtle" style="font-size:12.5px">Visible on your public page</span></span>
-            <span class="switch"><input type="checkbox" id="portfolioToggle" ${project.portfolioPublic ? 'checked' : ''}><span></span></span>
-          </label>
-        </div>
-      </div>
+          <details class="files"><summary>${plural(files.length, 'key file')} detected</summary><ul>${files.map((f) => `<li>${esc(f)}</li>`).join('')}</ul></details>
+        </section>
+      </aside>
     </div>`;
 
   const content = $('content');
@@ -603,13 +799,11 @@ async function renderProject(id) {
   }
 }
 
-// Row clicks and empty-state buttons
+// Card and row clicks, and empty-state buttons
 $('content').addEventListener('click', (event) => {
-  if (event.target.closest('a, button')) {
-    if (event.target.closest('[data-action="new-project"]')) openUpload();
-    return;
-  }
-  const row = event.target.closest('tr[data-href]');
+  if (event.target.closest('[data-action="new-project"]')) return openUpload();
+  if (event.target.closest('a, button, input, select, label, summary')) return;
+  const row = event.target.closest('[data-href]');
   if (row) location.hash = row.dataset.href;
 });
 
@@ -773,6 +967,7 @@ async function showPublishProgress(jobId, project) {
     if (job.status === 'RUNNING') continue;
 
     await loadProjects();
+    loadJobs();
     const dialogOpen = $('dialog').classList.contains('open') && $('publishStatus');
     if (job.status === 'SUCCEEDED') {
       if (dialogOpen) {
@@ -874,10 +1069,14 @@ async function openDeploymentGuide(project) {
 async function setPortfolio(project, visible) {
   try {
     replaceProject(await api(`/projects/${project.id}/portfolio`, { method: 'PUT', body: JSON.stringify({ publiclyVisible: visible }) }));
-    toast(visible ? 'Shown on your portfolio.' : 'Hidden from your portfolio.');
+    toast(visible ? 'Listed on your public page.' : 'Removed from your public page.');
     const updated = state.projects.find((p) => p.id === project.id);
     const steps = document.querySelector('.route.large');
-    if (updated && steps) { steps.outerHTML = stepper(updated); bindStopActions(updated); }
+    if (updated && steps) {
+      steps.outerHTML = stepper(updated);
+      bindStopActions(updated);
+      if ($('stepCount')) $('stepCount').textContent = `${stepsDone(updated)} of 4 done`;
+    }
   } catch (error) {
     toast(error.message, true);
     route();
@@ -930,9 +1129,10 @@ function commandItems(query) {
     { label: 'Go to Overview', icon: 'home', run: () => { location.hash = '#/'; } },
     { label: 'Go to Projects', icon: 'folder', run: () => { location.hash = '#/projects'; } },
     { label: 'Go to Activity', icon: 'clock', run: () => { location.hash = '#/activity'; } },
-    { label: 'Open public portfolio', icon: 'user', run: () => window.open($('portfolioLink').href, '_blank', 'noopener') },
+    { label: 'Go to Guide', icon: 'book', run: () => { location.hash = '#/guide'; } },
+    { label: 'Open public page', icon: 'globe', run: () => window.open($('portfolioLink').href, '_blank', 'noopener') },
   ];
-  const projects = state.projects.map((p) => ({ label: p.name, hint: p.analysis?.framework, icon: 'folder', run: () => { location.hash = '#/projects/' + p.id; } }));
+  const projects = state.projects.map((p) => ({ label: p.name, hint: p.analysis?.framework, icon: 'repo', run: () => { location.hash = '#/projects/' + p.id; } }));
   const q = query.trim().toLowerCase();
   const match = (item) => !q || (item.label + ' ' + (item.hint || '')).toLowerCase().includes(q);
   return [...projects.filter(match), ...actions.filter(match)];

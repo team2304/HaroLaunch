@@ -3,13 +3,13 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#f4f5f7">
+  <meta name="theme-color" content="#f2e6d6">
   <meta name="description" content="HaroLaunch takes a project from a ZIP file to GitHub, a live link and your portfolio.">
   <title>HaroLaunch</title>
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Overpass:wght@400;500;600;700;800&family=Overpass+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Mona+Sans:wdth,wght@75..125,200..900&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="/app.css">
 </head>
 <body>
@@ -39,63 +39,80 @@
   <symbol id="i-lock" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></symbol>
   <symbol id="i-arrow-right" viewBox="0 0 24 24"><path d="M5 12h14"/><path d="m13 6 6 6-6 6"/></symbol>
   <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 3 5 6v6c0 4 3 7 7 9 4-2 7-5 7-9V6z"/><path d="m9 12 2 2 4-4"/></symbol>
+  <symbol id="i-repo" viewBox="0 0 24 24"><path d="M5 18.5V5a2 2 0 0 1 2-2h12v14H7a2 2 0 0 0-2 2 2 2 0 0 0 2 2h2"/><path d="M12 17v5l1.5-1.2L15 22v-5"/></symbol>
+  <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></symbol>
+  <symbol id="i-mail" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3.5 7 8.5 6 8.5-6"/></symbol>
+  <symbol id="i-link" viewBox="0 0 24 24"><path d="M10 14a4 4 0 0 0 5.66 0l3-3a4 4 0 0 0-5.66-5.66l-1 1"/><path d="M14 10a4 4 0 0 0-5.66 0l-3 3a4 4 0 0 0 5.66 5.66l1-1"/></symbol>
 </svg>
 
 <section id="authScreen" class="auth">
-  <div class="auth-intro">
-    <a class="logo" href="#/"><svg class="logo-mark" viewBox="0 0 28 16" aria-hidden="true"><path d="M4 8h20" /><circle cx="4" cy="8" r="3.2"/><circle cx="24" cy="8" r="3.2"/></svg>HaroLaunch</a>
-    <h1>From a ZIP file to a live link, in four stops.</h1>
-    <p class="lede">Upload a finished project once. HaroLaunch writes its README, puts it on GitHub, gets it online and adds it to a portfolio page you can send to anyone.</p>
-    <ol class="route vertical">
-      <li class="stop done"><span class="station"></span><div><b>Upload</b><small>Drop in a ZIP. node_modules, build output and .env files are left behind.</small></div></li>
-      <li class="stop done"><span class="station"></span><div><b>GitHub</b><small>A new repository with your code and a README written from the stack it finds.</small></div></li>
-      <li class="stop done"><span class="station"></span><div><b>Live</b><small>Static sites go up on GitHub Pages. Apps get one-click Vercel and Netlify links.</small></div></li>
-      <li class="stop current"><span class="station"></span><div><b>Portfolio</b><small>A public page at /u/your-name that lists what you have shipped.</small></div></li>
-    </ol>
-  </div>
-  <div class="auth-panel">
-    <form id="authForm" class="auth-form" novalidate>
-      <h2 id="authTitle">Sign in</h2>
-      <p class="muted" id="authSubtitle">Welcome back.</p>
-      <div class="field hidden" id="nameField"><label for="displayName">Your name</label><input id="displayName" autocomplete="name" maxlength="80"><div class="hint">Shown on your public portfolio.</div></div>
-      <div class="field"><label for="email">Email</label><input id="email" type="email" autocomplete="email" required></div>
-      <div class="field"><label for="password">Password</label><input id="password" type="password" autocomplete="current-password" required minlength="12"><div class="hint hidden" id="passwordHint">At least 12 characters.</div></div>
-      <button class="btn primary block" id="authSubmit">Sign in</button>
-      <div class="form-error" id="authError" role="alert"></div>
+  <div class="backdrop" aria-hidden="true"></div>
+  <div class="auth-top"><a class="logo" href="#/"><svg class="logo-mark" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="8" fill="#1f2328"/><path d="M9 22V10M9 16h7M16 10v12" stroke="#fff" stroke-width="2.6" fill="none" stroke-linecap="round"/><path d="m21 11 4.5 5-4.5 5" stroke="#4ac26b" stroke-width="2.6" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>HaroLaunch</a></div>
+  <div class="auth-grid">
+    <div class="auth-intro">
+      <h1>Your finished projects, on GitHub and online.</h1>
+      <p class="lede">Upload a project as a ZIP file. HaroLaunch writes the README, creates the repository, gets the site running and lists it on a public page you can send to anyone.</p>
+      <article class="repo-card" aria-hidden="true">
+        <div class="top"><svg class="icon"><use href="#i-repo"/></svg><span class="name">weather-now</span><span class="pill live">Live</span></div>
+        <p>Hyperlocal forecasts from a small Flask API with a ten-minute cache.</p>
+        <div class="badges"><span class="shield"><span>github</span><span style="--c:#4c1">pushed</span></span><span class="shield"><span>vercel</span><span style="--c:#4c1">live</span></span><span class="shield"><span>portfolio</span><span style="--c:#4c1">listed</span></span></div>
+        <div class="lang-bar"><span style="--lc:#3572A5;flex:5"></span><span style="--lc:#e34c26;flex:1"></span></div>
+        <div class="foot"><span class="lang" style="--lc:#3572A5">Python</span><span>Flask</span><time>2 days ago</time></div>
+      </article>
+      <article class="repo-card" aria-hidden="true">
+        <div class="top"><svg class="icon"><use href="#i-repo"/></svg><span class="name">tasks-api</span><span class="pill">On GitHub</span></div>
+        <p>REST API for team task boards. Spring Boot, JWT sign-in and PostgreSQL.</p>
+        <div class="badges"><span class="shield"><span>github</span><span style="--c:#4c1">pushed</span></span><span class="shield"><span>deploy</span><span style="--c:#dfb317">pick a host</span></span><span class="shield"><span>portfolio</span><span>hidden</span></span></div>
+        <div class="lang-bar"><span style="--lc:#b07219"></span></div>
+        <div class="foot"><span class="lang" style="--lc:#b07219">Java</span><span>Maven</span><time>yesterday</time></div>
+      </article>
+    </div>
+    <div class="auth-panel">
+      <form id="authForm" class="auth-form" novalidate>
+        <h2 id="authTitle">Sign in</h2>
+        <p class="muted" id="authSubtitle">Welcome back.</p>
+        <div class="field hidden" id="nameField"><label for="displayName">Your name</label><input id="displayName" autocomplete="name" maxlength="80"><div class="hint">Shown on your public page.</div></div>
+        <div class="field"><label for="email">Email</label><input id="email" type="email" autocomplete="email" required></div>
+        <div class="field"><label for="password">Password</label><input id="password" type="password" autocomplete="current-password" required minlength="12"><div class="hint hidden" id="passwordHint">At least 12 characters.</div></div>
+        <button class="btn primary block" id="authSubmit">Sign in</button>
+        <div class="form-error" id="authError" role="alert"></div>
+      </form>
       <p class="auth-switch"><span id="switchText">New here?</span> <button type="button" class="link-button" id="authToggle">Create an account</button></p>
-    </form>
-    <p class="auth-note">Your GitHub token is used for one publish and is never saved.</p>
+      <p class="auth-note">Your GitHub token is used for one publish and is never saved.</p>
+    </div>
   </div>
 </section>
 
 <div id="app" class="shell hidden">
+  <div class="backdrop" aria-hidden="true"></div>
   <header class="topbar">
-    <a class="logo" href="#/"><svg class="logo-mark" viewBox="0 0 28 16" aria-hidden="true"><path d="M4 8h20" /><circle cx="4" cy="8" r="3.2"/><circle cx="24" cy="8" r="3.2"/></svg>HaroLaunch</a>
-    <nav class="nav" aria-label="Main">
-      <a href="#/" data-route="overview">Overview</a>
-      <a href="#/projects" data-route="projects">Projects</a>
-      <a href="#/activity" data-route="activity">Activity</a>
-      <a href="#/guide" data-route="guide">Guide</a>
-    </nav>
-    <div class="topbar-actions">
-      <button class="search-button" id="openCommand" type="button"><svg class="icon sm"><use href="#i-search"/></svg><span>Find a project</span><kbd>Ctrl K</kbd></button>
-      <a class="btn ghost hide-sm" id="portfolioLink" target="_blank" rel="noopener">Your portfolio</a>
-      <button class="btn primary" id="newProject"><svg class="icon sm"><use href="#i-plus"/></svg>New project</button>
-      <div class="account">
-        <span class="avatar" id="avatar"></span>
-        <span class="sr-only"><span id="accountName"></span> <span id="accountEmail"></span></span>
-        <button class="btn ghost icon-only" id="logout" title="Sign out" aria-label="Sign out"><svg class="icon"><use href="#i-logout"/></svg></button>
+    <div class="topbar-row">
+      <a class="logo" href="#/" aria-label="HaroLaunch overview"><svg class="logo-mark" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="8" fill="#1f2328"/><path d="M9 22V10M9 16h7M16 10v12" stroke="#fff" stroke-width="2.6" fill="none" stroke-linecap="round"/><path d="m21 11 4.5 5-4.5 5" stroke="#4ac26b" stroke-width="2.6" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg></a>
+      <div class="crumbs" id="breadcrumbs"></div>
+      <div class="topbar-actions">
+        <button class="search-button" id="openCommand" type="button"><svg class="icon"><use href="#i-search"/></svg><span>Find a project</span><kbd>Ctrl K</kbd></button>
+        <a class="btn hide-sm" id="portfolioLink" target="_blank" rel="noopener"><svg class="icon"><use href="#i-globe"/></svg>Public page</a>
+        <button class="btn primary" id="newProject"><svg class="icon"><use href="#i-plus"/></svg>New project</button>
+        <div class="account">
+          <span class="avatar" id="avatar"></span>
+          <span class="sr-only"><span id="accountName"></span> <span id="accountEmail"></span></span>
+          <button class="btn ghost icon-only" id="logout" title="Sign out" aria-label="Sign out"><svg class="icon"><use href="#i-logout"/></svg></button>
+        </div>
       </div>
     </div>
+    <nav class="nav" aria-label="Main">
+      <a href="#/" data-route="overview"><span><svg class="icon"><use href="#i-home"/></svg>Overview</span></a>
+      <a href="#/projects" data-route="projects"><span><svg class="icon"><use href="#i-repo"/></svg>Projects<span class="counter" id="projectCount"></span></span></a>
+      <a href="#/activity" data-route="activity"><span><svg class="icon"><use href="#i-clock"/></svg>Activity<span class="counter" id="activityCount"></span></span></a>
+      <a href="#/guide" data-route="guide"><span><svg class="icon"><use href="#i-book"/></svg>Guide</span></a>
+    </nav>
   </header>
-  <div class="crumbs" id="breadcrumbs"></div>
   <main class="content" id="content"></main>
-  <div id="sidebarProjects" class="hidden"><nav id="sidebarProjectList"></nav></div>
 </div>
 
 <div class="overlay" id="dialog"><div class="dialog" id="dialogBox" role="dialog" aria-modal="true"></div></div>
 <div class="overlay" id="command"><div class="command" role="dialog" aria-label="Find a project"><input id="commandInput" placeholder="Find a project or jump somewhere" autocomplete="off"><ul id="commandList"></ul></div></div>
-<div class="drop-hint" id="dropHint">Drop the ZIP to start a new project</div>
+<div class="drop-hint" id="dropHint">Drop the ZIP file to start a new project</div>
 <div class="toast hidden" id="toast" role="status"></div>
 
 <script src="/app.js"></script>

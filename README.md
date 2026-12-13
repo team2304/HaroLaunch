@@ -46,7 +46,7 @@ flowchart LR
 | **README** | Generates a README with a tech-stack table and the *real* run command for the stack. Editable, and can be regenerated with live and source links. |
 | **Publish** | Creates (or updates) a GitHub repository with a single commit through the Git Data API. Runs on a bounded background worker pool. Keeps executable bits on `mvnw`/`gradlew`. Commits `netlify.toml`, `vercel.json` or a production `Dockerfile` when the project needs one. |
 | **Deploy** | Public static sites go live on **GitHub Pages automatically**. Other frontends get **one-click Deploy to Vercel/Netlify**. Spring Boot gets a multi-stage Dockerfile. |
-| **Showcase** | A live/down health badge, a launch-progress tracker per project, and a public portfolio page at `/u/{slug}` with live-demo and source buttons. |
+| **Showcase** | A profile-style overview with a year of launch activity, a live/down health badge, a launch checklist per project, and a public portfolio page at `/u/{slug}` with live previews and source buttons. |
 
 ## Screenshots
 
@@ -118,7 +118,7 @@ portfolio/   public portfolio API and /u/{slug} page route
 | Database | PostgreSQL 17, Flyway, Hibernate 7 |
 | Auth | JWT (jjwt 0.12), BCrypt |
 | Integrations | GitHub REST API (Git Data, Pages), Vercel and Netlify deploy links |
-| Frontend | Vanilla JavaScript single-page app with hash routing and no build step. Hand-written CSS built around a route-map motif (Overpass type, one navy route line per project) |
+| Frontend | Vanilla JavaScript single-page app with hash routing and no build step. Hand-written CSS in the style of a GitHub profile (Mona Sans, shields-style badges, a contribution-style activity graph) over a generated contour-map backdrop |
 | Testing | JUnit 5, AssertJ, Mockito, MockMvc, embedded PostgreSQL for local runs |
 | DevOps | Docker, Docker Compose, GitHub Actions |
 

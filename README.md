@@ -54,11 +54,11 @@ flowchart LR
 |---|---|
 | <img src="docs/screenshots/dashboard.png" alt="Dashboard"> | <img src="docs/screenshots/project-detail.png" alt="Project detail"> |
 
-| ⌘K command palette | Public portfolio |
+| Command menu (Ctrl/⌘ K) | Public portfolio |
 |---|---|
 | <img src="docs/screenshots/command-palette.png" alt="Command palette"> | <img src="docs/screenshots/portfolio.png" alt="Portfolio"> |
 
-**Interaction details:** a typed deploy log on the landing page with cursor-reactive depth, a `Ctrl/⌘ K` command palette, keyboard shortcuts (`N` new project, `/` search), drop-a-ZIP-anywhere upload, a live launch sequence while publishing, count-up stats, spotlight cards and a launch rail per project. All motion respects `prefers-reduced-motion`.
+**Working in the dashboard:** `Ctrl/⌘ K` opens a command menu for jumping to any project, `N` starts a new project and `/` filters the project list. You can drop a ZIP file anywhere on the page to upload it. While a publish is running the dialog polls the real job status, and the result is kept under Activity.
 
 ## Architecture
 
@@ -118,7 +118,7 @@ portfolio/   public portfolio API and /u/{slug} page route
 | Database | PostgreSQL 17, Flyway, Hibernate 7 |
 | Auth | JWT (jjwt 0.12), BCrypt |
 | Integrations | GitHub REST API (Git Data, Pages), Vercel and Netlify deploy links |
-| Frontend | Vanilla JavaScript SPA, hand-written "Launch Control" design system (Bricolage Grotesque, Geist, Geist Mono) |
+| Frontend | Vanilla JavaScript single-page app with hash routing and no build step; plain CSS with a small set of design tokens (Geist font) |
 | Testing | JUnit 5, AssertJ, Mockito, MockMvc, embedded PostgreSQL for local runs |
 | DevOps | Docker, Docker Compose, GitHub Actions |
 

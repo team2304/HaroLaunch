@@ -1,7 +1,54 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#f7f8fc"><title>Developer portfolio — HaroLaunch</title><link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@600;700;800&display=swap" rel="stylesheet"><style>
-:root{--ink:#17243a;--muted:#718096;--line:#e7ebf2;--blue:#5268e8;--bg:#f7f8fc}*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:14px 'DM Sans',sans-serif}.wrap{max-width:980px;margin:auto;padding:34px 22px 80px}.top{display:flex;justify-content:space-between;align-items:center;margin-bottom:66px}.brand{display:flex;align-items:center;gap:10px;font:800 18px Manrope,sans-serif}.mark{width:34px;height:34px;border-radius:11px;background:#e8ebff;color:var(--blue);display:grid;place-items:center}.top a{color:var(--blue);text-decoration:none;font-weight:700}.eyebrow{font-size:11px;color:var(--blue);letter-spacing:1.3px;text-transform:uppercase;font-weight:700}.title{font:800 clamp(34px,6vw,58px) Manrope,sans-serif;letter-spacing:-2.4px;margin:11px 0}.sub{font-size:16px;color:var(--muted);max-width:600px;line-height:1.6}.hero{padding-bottom:36px;border-bottom:1px solid var(--line)}.section{margin-top:37px}.section h2{font:700 20px Manrope,sans-serif}.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:15px;margin-top:17px}.card{background:#fff;border:1px solid var(--line);border-radius:15px;padding:21px;box-shadow:0 16px 42px #17243a0b}.card h3{font:700 17px Manrope,sans-serif;margin:0}.card p{color:var(--muted);line-height:1.6}.tags{display:flex;flex-wrap:wrap;gap:7px}.tag{font-size:10px;color:#5f6d83;background:#f1f4f8;border-radius:20px;padding:6px 9px;font-weight:700}.links{display:flex;gap:15px;border-top:1px solid var(--line);padding-top:14px;margin-top:18px}.links a{color:var(--blue);text-decoration:none;font-size:12px;font-weight:700}.empty,.error{margin-top:30px;padding:28px;background:#fff;border:1px solid var(--line);border-radius:14px;color:var(--muted)}footer{margin-top:52px;color:#9aa5b5;font-size:11px}@media(max-width:650px){.grid{grid-template-columns:1fr}.top{margin-bottom:48px}}
-</style></head><body><main class="wrap"><header class="top"><div class="brand"><span class="mark">H</span>HaroLaunch</div><a href="/">Build your own →</a></header><section id="content"><div class="empty">Loading portfolio…</div></section><footer>Portfolio powered by HaroLaunch</footer></main><script>
-const content=document.getElementById('content');const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));const slug=new URLSearchParams(location.search).get('profile');
-async function load(){if(!slug){content.innerHTML='<div class="error">No developer profile was selected.</div>';return}try{const r=await fetch('/api/v1/portfolio/'+encodeURIComponent(slug));const p=await r.json();if(!r.ok)throw Error(p.detail||'This portfolio is unavailable.');document.title=esc(p.displayName)+' — HaroLaunch portfolio';content.innerHTML=`<section class="hero"><div class="eyebrow">Developer portfolio</div><h1 class="title">${esc(p.displayName)}</h1><p class="sub">A selection of projects shared by this developer.</p></section><section class="section"><h2>Featured projects <span style="font-size:13px;color:#9aa5b5">${p.projects.length}</span></h2>${p.projects.length?`<div class="grid">${p.projects.map(x=>`<article class="card"><h3>${esc(x.name)}</h3><p>${esc(x.description||'A project published with HaroLaunch.')}</p><div class="tags"><span class="tag">${esc(x.language)}</span><span class="tag">${esc(x.framework)}</span><span class="tag">${esc(x.buildTool)}</span></div><div class="links">${x.repositoryUrl?`<a href="${esc(x.repositoryUrl)}" target="_blank" rel="noopener">GitHub ↗</a>`:''}${x.deploymentUrl?`<a href="${esc(x.deploymentUrl)}" target="_blank" rel="noopener">Live demo ↗</a>`:''}</div></article>`).join('')}</div>`:'<div class="empty">This developer has not shared any projects yet.</div>'}</section>`}catch(e){content.innerHTML=`<div class="error">${esc(e.message)}</div>`}}
-load();</script></body></html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#0b1024">
+<title>Developer portfolio — HaroLaunch</title>
+<meta name="description" content="Projects with live demos and source code, launched with HaroLaunch.">
+<meta property="og:type" content="profile"><meta property="og:title" content="Developer portfolio — HaroLaunch"><meta property="og:description" content="Projects with live demos and source code, launched with HaroLaunch.">
+<meta name="twitter:card" content="summary">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@600;700;800&display=swap" rel="stylesheet"><style>
+:root{--ink:#121a2e;--muted:#6b7590;--line:#e6e9f2;--blue:#5b5cf0;--bg:#f5f6fb;--grad:linear-gradient(135deg,#5b5cf0 0%,#9b4dff 55%,#ec4899 100%)}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.55 'DM Sans',sans-serif;-webkit-font-smoothing:antialiased}
+.hero{background:radial-gradient(900px 420px at 0% 0%,#3b2bbf 0%,transparent 60%),radial-gradient(700px 380px at 100% 100%,#a2167a 0%,transparent 55%),#0b1024;color:#fff;padding:30px 22px 70px}
+.wrap{max-width:1000px;margin:auto}.top{display:flex;justify-content:space-between;align-items:center;margin-bottom:60px}
+.brand{display:flex;align-items:center;gap:10px;font:800 18px Manrope,sans-serif}.mark{width:34px;height:34px;border-radius:10px;background:var(--grad);display:grid;place-items:center}
+.top a{color:#c4b5fd;text-decoration:none;font-weight:700;font-size:13px;border:1px solid #ffffff2a;border-radius:999px;padding:8px 14px}.top a:hover{background:#ffffff10}
+.avatar{width:72px;height:72px;border-radius:20px;background:var(--grad);display:grid;place-items:center;font:800 30px Manrope,sans-serif;box-shadow:0 14px 40px #9b4dff55}
+.eyebrow{font-size:11px;color:#a5b4fc;letter-spacing:1.4px;text-transform:uppercase;font-weight:800;margin-top:22px}
+.title{font:800 clamp(34px,6vw,56px)/1.05 Manrope,sans-serif;letter-spacing:-2px;margin:10px 0}
+.sub{font-size:16px;color:#c7cbe6;max-width:600px;margin:0}
+.counts{display:flex;gap:26px;margin-top:26px}.counts b{display:block;font:800 26px Manrope,sans-serif}.counts span{font-size:12px;color:#9aa0c8}
+.body{max-width:1000px;margin:-36px auto 0;padding:0 22px 80px}
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+.card{background:#fff;border:1px solid var(--line);border-radius:16px;padding:22px;box-shadow:0 1px 2px #1218300a,0 14px 36px #12183014;display:flex;flex-direction:column;transition:transform .15s,box-shadow .15s}
+.card:hover{transform:translateY(-3px);box-shadow:0 1px 2px #1218300a,0 22px 48px #1218301f}
+.card h3{font:800 18px Manrope,sans-serif;margin:0}.card p{color:var(--muted);margin:8px 0 14px;flex:1}
+.head{display:flex;justify-content:space-between;align-items:start;gap:10px}
+.live{display:inline-flex;align-items:center;gap:6px;font-size:11px;font-weight:800;border-radius:999px;padding:4px 10px;background:#e9f9ef;color:#16a34a;white-space:nowrap}.live::before{content:"";width:7px;height:7px;border-radius:50%;background:currentColor}
+.tags{display:flex;flex-wrap:wrap;gap:6px}.tag{font-size:10.5px;color:#4b3fd6;background:#efedff;border-radius:999px;padding:5px 9px;font-weight:800}
+.links{display:flex;gap:8px;border-top:1px solid var(--line);padding-top:14px;margin-top:16px}
+.links a{flex:1;text-align:center;text-decoration:none;font-size:12.5px;font-weight:800;border-radius:10px;padding:9px}
+.links a.demo{background:var(--grad);color:#fff}.links a.code{background:#f1f3f8;color:var(--ink)}
+.empty,.error{padding:30px;background:#fff;border:1px solid var(--line);border-radius:16px;color:var(--muted);text-align:center}
+footer{margin-top:50px;color:#9aa5b5;font-size:12px;text-align:center}footer a{color:var(--blue);text-decoration:none;font-weight:700}
+@media(max-width:700px){.grid{grid-template-columns:1fr}.top{margin-bottom:40px}}
+</style></head><body>
+<header class="hero"><div class="wrap"><div class="top"><div class="brand"><span class="mark">H</span>HaroLaunch</div><a href="/">Launch your own →</a></div><div id="heroContent"><div class="sub">Loading portfolio…</div></div></div></header>
+<main class="body"><section id="content"></section><footer>Launched with <a href="/">HaroLaunch</a> — from ZIP to live in minutes.</footer></main>
+<script>
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const pathSlug=location.pathname.startsWith('/u/')?decodeURIComponent(location.pathname.slice(3).replace(/\/$/,'')):null;
+const slug=pathSlug||new URLSearchParams(location.search).get('profile');
+const hero=document.getElementById('heroContent'),content=document.getElementById('content');
+async function load(){
+  if(!slug){hero.innerHTML='<h1 class="title">Portfolio</h1>';content.innerHTML='<div class="error">No developer profile was selected.</div>';return}
+  try{
+    const r=await fetch('/api/v1/portfolio/'+encodeURIComponent(slug));const p=await r.json();
+    if(!r.ok)throw Error(p.detail||'This portfolio is unavailable.');
+    document.title=p.displayName+' — Portfolio';
+    const live=p.projects.filter(x=>x.deploymentUrl).length,repos=p.projects.filter(x=>x.repositoryUrl).length;
+    hero.innerHTML=`<div class="avatar">${esc((p.displayName||'D').slice(0,1).toUpperCase())}</div><div class="eyebrow">Developer portfolio</div><h1 class="title">${esc(p.displayName)}</h1><p class="sub">Projects I've built and shipped — each with a live demo or its source code.</p><div class="counts"><div><b>${p.projects.length}</b><span>Projects</span></div><div><b>${live}</b><span>Live demos</span></div><div><b>${repos}</b><span>Open source</span></div></div>`;
+    content.innerHTML=p.projects.length?`<div class="grid">${p.projects.map(x=>`<article class="card"><div class="head"><h3>${esc(x.name)}</h3>${x.deploymentUrl?'<span class="live">Live</span>':''}</div><p>${esc(x.description||'A '+x.framework+' project.')}</p><div class="tags">${[x.language,x.framework,x.buildTool].filter(t=>t&&t!=='Unknown'&&t!=='None').map(t=>`<span class="tag">${esc(t)}</span>`).join('')}</div><div class="links">${x.deploymentUrl?`<a class="demo" href="${esc(x.deploymentUrl)}" target="_blank" rel="noopener">Live demo ↗</a>`:''}${x.repositoryUrl?`<a class="code" href="${esc(x.repositoryUrl)}" target="_blank" rel="noopener">Source code ↗</a>`:''}</div></article>`).join('')}</div>`:'<div class="empty">No projects have been shared yet.</div>';
+  }catch(e){hero.innerHTML='<h1 class="title">Portfolio</h1>';content.innerHTML=`<div class="error">${esc(e.message)}</div>`}
+}
+load();
+</script></body></html>

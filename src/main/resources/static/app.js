@@ -43,6 +43,76 @@ function repoName(url) {
   return shortUrl(url).replace(/^github\.com\//, '');
 }
 
+// Project identity: a stable color per project, initials and language colors.
+function hue(text) {
+  let h = 0;
+  for (const ch of String(text)) h = (h * 31 + ch.charCodeAt(0)) % 360;
+  return h;
+}
+
+function initials(name) {
+  const words = String(name).replace(/[-_.]/g, ' ').split(/\s+/).filter(Boolean);
+  return (words.length > 1 ? words[0][0] + words[1][0] : String(name).slice(0, 2)).toUpperCase();
+}
+
+function tile(project, size = '') {
+  return `<span class="tile ${size}" style="--h:${hue(project.name)}">${esc(initials(project.name))}</span>`;
+}
+
+const LANGUAGE_COLORS = {
+  java: '#b07219', javascript: '#f1e05a', typescript: '#3178c6', python: '#3572A5', html: '#e34c26',
+  css: '#663399', go: '#00ADD8', kotlin: '#A97BFF', php: '#4F5D95', ruby: '#701516', rust: '#dea584',
+  'c#': '#178600', dart: '#00B4AB', swift: '#F05138',
+};
+
+function language(project) {
+  const name = project.analysis?.language || 'Unknown';
+  const color = LANGUAGE_COLORS[name.split('/')[0].trim().toLowerCase()];
+  return `<span class="lang" style="--lc:${color || 'var(--text-3)'}">${esc(name.split('/')[0])}</span>`;
+}
+
+// The four stages a project moves through.
+// Every project travels the same four stops.
+const STAGES = [
+  { label: 'Upload', done: () => true },
+  { label: 'GitHub', done: (p) => !!p.repositoryUrl },
+  { label: 'Live', done: (p) => !!p.deploymentUrl },
+  { label: 'Portfolio', done: (p) => !!p.portfolioPublic },
+];
+
+function currentStop(project) {
+  return STAGES.findIndex((s) => !s.done(project));
+}
+
+function stopClass(project, i) {
+  if (STAGES[i].done(project)) return i === 2 ? 'done live' : 'done';
+  return i === currentStop(project) ? 'current' : '';
+}
+
+function miniRoute(project) {
+  const next = currentStop(project);
+  const caption = next === -1 ? 'All four stops done' : `Next stop: <b>${STAGES[next].label}</b>`;
+  return `<ol class="route mini" aria-label="${next === -1 ? 'Complete' : 'Next stop ' + STAGES[next].label}">${STAGES.map((_, i) =>
+    `<li class="stop ${stopClass(project, i)}"><span class="station"></span></li>`).join('')}</ol>
+    <div class="route-caption">${caption}</div>`;
+}
+
+// A scaled-down, non-interactive view of a deployed site inside a browser frame.
+function browserPreview(url) {
+  return `<div class="browser">
+    <div class="browser-bar"><span></span><span></span><span></span><div class="browser-url">${icon('lock')}${esc(shortUrl(url))}</div></div>
+    <div class="browser-view"><iframe src="${esc(url)}" sandbox="allow-scripts" loading="lazy" tabindex="-1" referrerpolicy="no-referrer" title="Preview of ${esc(shortUrl(url))}"></iframe></div>
+  </div>`;
+}
+
+function fitPreviews() {
+  document.querySelectorAll('.browser-view').forEach((view) => {
+    const frame = view.querySelector('iframe');
+    if (frame) frame.style.transform = `scale(${view.clientWidth / 1280})`;
+  });
+}
+window.addEventListener('resize', fitPreviews);
+
 let toastTimer;
 function toast(message, isError = false) {
   const el = $('toast');
@@ -134,10 +204,10 @@ function signOut() {
 function setAuthMode(signingUp) {
   state.signingUp = signingUp;
   $('authTitle').textContent = signingUp ? 'Create your account' : 'Sign in';
-  $('authSubtitle').textContent = signingUp ? 'It takes less than a minute.' : 'Welcome back. Sign in to your projects.';
+  $('authSubtitle').textContent = signingUp ? 'You will need a GitHub account when you publish, not now.' : 'Welcome back.';
   $('authSubmit').textContent = signingUp ? 'Create account' : 'Sign in';
-  $('switchText').textContent = signingUp ? 'Already have an account?' : "Don't have an account?";
-  $('authToggle').textContent = signingUp ? 'Sign in' : 'Create one';
+  $('switchText').textContent = signingUp ? 'Already have an account?' : 'New here?';
+  $('authToggle').textContent = signingUp ? 'Sign in' : 'Create an account';
   $('nameField').classList.toggle('hidden', !signingUp);
   $('passwordHint').classList.toggle('hidden', !signingUp);
   $('password').autocomplete = signingUp ? 'new-password' : 'current-password';
@@ -178,7 +248,8 @@ async function start() {
   $('app').classList.remove('hidden');
   $('accountName').textContent = state.user.displayName;
   $('accountEmail').textContent = state.user.email;
-  $('avatar').textContent = state.user.displayName.split(' ').map((w) => w[0]).join('').slice(0, 2).toUpperCase();
+  $('avatar').textContent = initials(state.user.displayName);
+  $('avatar').title = `${state.user.displayName} (${state.user.email})`;
   $('portfolioLink').href = '/u/' + encodeURIComponent(state.user.profileSlug);
   await loadProjects();
   route();
@@ -201,7 +272,9 @@ function route() {
   const hash = location.hash.replace(/^#\/?/, '');
   const [section, id] = hash.split('/');
   const name = section || 'overview';
-  document.querySelectorAll('.nav a').forEach((a) => a.classList.toggle('active', a.dataset.route === (id ? 'projects' : name)));
+  const activeRoute = id ? 'projects' : name;
+  document.querySelectorAll('.nav a[data-route]').forEach((a) => a.classList.toggle('active', a.dataset.route === activeRoute));
+  window.scrollTo(0, 0);
 
   if (name === 'projects' && id) return renderProject(id);
   if (name === 'projects') return renderProjects();
@@ -222,29 +295,27 @@ function setBreadcrumbs(...parts) {
 // Pages
 // ---------------------------------------------------------------------------
 
-function projectStatus(project) {
-  if (project.deploymentUrl) return '<span class="status ok">Live</span>';
-  if (project.repositoryUrl) return '<span class="status pending">Not deployed</span>';
-  return '<span class="status">Draft</span>';
-}
-
-function projectRows(projects) {
+function projectRows(projects, compact = false) {
   return projects.map((p) => `
     <tr class="clickable" data-href="#/projects/${p.id}">
-      <td><div class="name">${esc(p.name)}</div><div class="sub">${esc(p.analysis?.framework || 'Unknown')}</div></td>
-      <td>${projectStatus(p)}</td>
-      <td class="hide-sm">${p.repositoryUrl
-        ? `<a class="cell-link" href="${esc(p.repositoryUrl)}" target="_blank" rel="noopener">${icon('branch', 'sm')}${esc(repoName(p.repositoryUrl))}</a>`
-        : '<span class="subtle">Not published</span>'}</td>
-      <td class="hide-sm subtle">${timeAgo(p.createdAt)}</td>
+      <td><div class="project-cell">${tile(p)}<div><div class="name">${esc(p.name)}</div><div class="sub">${esc(p.analysis?.framework || 'Unknown')}</div></div></div></td>
+      ${compact ? '' : `<td class="hide-sm">${language(p)}</td>`}
+      <td>${miniRoute(p)}</td>
+      <td class="hide-sm">${p.deploymentUrl
+        ? `<a class="cell-link" href="${esc(p.deploymentUrl)}" target="_blank" rel="noopener">${icon('globe', 'sm')}${esc(shortUrl(p.deploymentUrl))}</a>`
+        : p.repositoryUrl
+          ? `<a class="cell-link" href="${esc(p.repositoryUrl)}" target="_blank" rel="noopener">${icon('branch', 'sm')}${esc(repoName(p.repositoryUrl))}</a>`
+          : '<span class="subtle">None yet</span>'}</td>
+      ${compact ? '' : `<td class="hide-sm subtle nowrap">${timeAgo(p.createdAt)}</td>`}
+      <td class="right">${icon('arrow-right', 'sm row-arrow')}</td>
     </tr>`).join('');
 }
 
-function projectTable(projects) {
+function projectTable(projects, compact = false) {
   return `
     <table class="table">
-      <thead><tr><th>Project</th><th>Status</th><th class="hide-sm">Repository</th><th class="hide-sm">Added</th></tr></thead>
-      <tbody>${projectRows(projects)}</tbody>
+      <thead><tr><th>Project</th>${compact ? '' : '<th class="hide-sm">Language</th>'}<th>Route</th><th class="hide-sm">Link</th>${compact ? '' : '<th class="hide-sm">Added</th>'}<th></th></tr></thead>
+      <tbody>${projectRows(projects, compact)}</tbody>
     </table>`;
 }
 
@@ -257,24 +328,55 @@ function emptyProjects() {
     </div>`;
 }
 
+const JOB_BADGES = {
+  SUCCEEDED: ['ok', 'check', 'Published'],
+  FAILED: ['error', 'alert', 'Failed to publish'],
+  RUNNING: ['', 'refresh', 'Publishing'],
+};
+
+function feedItem(job) {
+  const project = state.projects.find((p) => p.id === job.projectId);
+  const [cls, glyph, verb] = JOB_BADGES[job.status] || ['', 'clock', job.status];
+  const target = job.deploymentUrl ? shortUrl(job.deploymentUrl) : job.repositoryUrl ? repoName(job.repositoryUrl) : '';
+  return `<li><span class="badge ${cls}">${icon(glyph)}</span>
+    <p><b>${verb}</b> ${esc(project?.name || 'a deleted project')}${target ? `<br><span class="subtle">${esc(target)}</span>` : ''}</p>
+    <time>${timeAgo(job.createdAt)}</time></li>`;
+}
+
+function plural(n, word) {
+  return `${n} ${word}${n === 1 ? '' : 's'}`;
+}
+
 function renderOverview() {
   setBreadcrumbs({ label: 'Overview' });
   const p = state.projects;
   const count = (fn) => p.filter(fn).length;
+  const first = state.user.displayName.split(' ')[0];
+  const waiting = p.filter((x) => currentStop(x) !== -1);
+  const summary = p.length
+    ? `You have <b>${plural(p.length, 'project')}</b>. <b>${count((x) => x.repositoryUrl)}</b> on GitHub, <b>${count((x) => x.deploymentUrl)}</b> live and <b>${count((x) => x.portfolioPublic)}</b> on your portfolio.`
+    : 'Nothing here yet. Start by uploading a project as a ZIP file.';
   $('content').innerHTML = `
     <div class="page-header">
-      <div><h1>Overview</h1><p>Your projects and where each one is in the publishing process.</p></div>
+      <div><h1>Hi ${esc(first)}</h1><p class="summary">${summary}</p></div>
     </div>
-    <div class="stats">
-      <div class="stat"><span>Projects</span><b>${p.length}</b></div>
-      <div class="stat"><span>On GitHub</span><b>${count((x) => x.repositoryUrl)}</b></div>
-      <div class="stat"><span>Deployed</span><b>${count((x) => x.deploymentUrl)}</b></div>
-      <div class="stat"><span>On portfolio</span><b>${count((x) => x.portfolioPublic)}</b></div>
-    </div>
-    <div class="section">
-      <div class="section-title"><h2>Recent projects</h2>${p.length > 5 ? '<a href="#/projects">View all</a>' : ''}</div>
-      <div class="panel">${p.length ? projectTable(p.slice(0, 5)) : emptyProjects()}</div>
+    <div class="overview-grid">
+      <div>
+        <div class="section-title"><h2>${waiting.length ? 'Still on the way' : 'Your projects'}</h2>${p.length ? '<a href="#/projects">All projects</a>' : ''}</div>
+        <div class="panel">${p.length ? projectTable((waiting.length ? waiting : p).slice(0, 6), true) : emptyProjects()}</div>
+      </div>
+      <div>
+        <div class="section-title"><h2>Recent publishes</h2></div>
+        <div id="overviewFeed"><p class="subtle">Loading…</p></div>
+      </div>
     </div>`;
+  api('/publishing-jobs').then((jobs) => {
+    const feed = $('overviewFeed');
+    if (!feed) return;
+    feed.innerHTML = jobs.length
+      ? `<ul class="feed">${jobs.slice(0, 6).map(feedItem).join('')}</ul><p style="margin:12px 0 0"><a href="#/activity">See all activity</a></p>`
+      : '<p class="muted" style="margin:0">Nothing published yet. When you send a project to GitHub it shows up here.</p>';
+  }).catch(() => {});
 }
 
 function renderProjects() {
@@ -353,6 +455,36 @@ function renderGuide() {
     </div>`;
 }
 
+function stepper(project) {
+  const details = [
+    esc(project.originalFilename || ''),
+    project.repositoryUrl ? esc(repoName(project.repositoryUrl)) : 'Not published yet',
+    project.deploymentUrl ? esc(shortUrl(project.deploymentUrl)) : 'Not online yet',
+    project.portfolioPublic ? 'Listed on your page' : 'Not listed',
+  ];
+  const actions = [
+    '',
+    '<button class="btn primary stop-action" data-stop="github">Publish to GitHub</button>',
+    `<button class="btn stop-action" data-stop="live">${project.repositoryUrl ? 'Choose a host' : 'Add a URL'}</button>`,
+    '<button class="btn stop-action" data-stop="portfolio">Add to portfolio</button>',
+  ];
+  const next = currentStop(project);
+  return `<ol class="route large">${STAGES.map((stage, i) => `
+    <li class="stop ${stopClass(project, i)}"><span class="station"></span>
+      <b>${stage.label}</b><small>${details[i]}</small>${i === next ? actions[i] : ''}</li>`).join('')}</ol>`;
+}
+
+function bindStopActions(project) {
+  document.querySelectorAll('.stop-action').forEach((button) => {
+    button.onclick = () => {
+      const stop = button.dataset.stop;
+      if (stop === 'github') openPublish(project);
+      if (stop === 'live') (project.repositoryUrl ? openDeploymentGuide : openDeploymentUrl)(project);
+      if (stop === 'portfolio') setPortfolio(project, true).then(() => route());
+    };
+  });
+}
+
 async function renderProject(id) {
   let project = state.projects.find((p) => p.id === id);
   try {
@@ -385,14 +517,20 @@ async function renderProject(id) {
 
   $('content').innerHTML = `
     <div class="page-header">
-      <div><h1>${esc(project.name)}</h1><p>${esc(project.description || 'No description.')}</p></div>
+      <div class="project-cell">${tile(project, 'lg')}<div><h1>${esc(project.name)}</h1><p>${esc(project.description || 'No description.')}</p></div></div>
       <div class="actions">
         <button class="btn" data-action="download">${icon('download', 'sm')}Download</button>
         <button class="btn danger" data-action="delete">${icon('trash', 'sm')}Delete</button>
         <button class="btn primary" data-action="publish">${icon('branch', 'sm')}${project.repositoryUrl ? 'Publish again' : 'Publish to GitHub'}</button>
       </div>
     </div>
+    ${stepper(project)}
     <div class="detail">
+      <div>
+      ${project.deploymentUrl ? `<div class="preview-panel">
+        <div class="preview-meta"><h2>Live site</h2><a class="btn" href="${esc(project.deploymentUrl)}" target="_blank" rel="noopener">${icon('external', 'sm')}Visit</a></div>
+        ${browserPreview(project.deploymentUrl)}
+      </div>` : ''}
       <div class="panel">
         <div class="panel-header">
           <h2>README.md</h2>
@@ -402,6 +540,7 @@ async function renderProject(id) {
           </div>
         </div>
         <div class="markdown">${renderMarkdown(project.readme)}</div>
+      </div>
       </div>
       <div class="panel">
         <div class="side-section">
@@ -450,6 +589,8 @@ async function renderProject(id) {
   content.querySelector('[data-action="set-url"]').onclick = () => openDeploymentUrl(project);
   content.querySelector('[data-action="guide"]').onclick = () => openDeploymentGuide(project);
   $('portfolioToggle').onchange = (event) => setPortfolio(project, event.target.checked);
+  bindStopActions(project);
+  requestAnimationFrame(fitPreviews);
 
   if (project.deploymentUrl) {
     api(`/projects/${project.id}/deployment/status`).then((health) => {
@@ -734,6 +875,9 @@ async function setPortfolio(project, visible) {
   try {
     replaceProject(await api(`/projects/${project.id}/portfolio`, { method: 'PUT', body: JSON.stringify({ publiclyVisible: visible }) }));
     toast(visible ? 'Shown on your portfolio.' : 'Hidden from your portfolio.');
+    const updated = state.projects.find((p) => p.id === project.id);
+    const steps = document.querySelector('.route.large');
+    if (updated && steps) { steps.outerHTML = stepper(updated); bindStopActions(updated); }
   } catch (error) {
     toast(error.message, true);
     route();

@@ -118,7 +118,7 @@ portfolio/   public portfolio API and /u/{slug} page route
 | Database | PostgreSQL 17, Flyway, Hibernate 7 |
 | Auth | JWT (jjwt 0.12), BCrypt |
 | Integrations | GitHub REST API (Git Data, Pages), Vercel and Netlify deploy links |
-| Frontend | Vanilla JavaScript single-page app with hash routing and no build step; plain CSS with a small set of design tokens (Geist font) |
+| Frontend | Vanilla JavaScript single-page app with hash routing and no build step. Hand-written CSS built around a route-map motif (Overpass type, one navy route line per project) |
 | Testing | JUnit 5, AssertJ, Mockito, MockMvc, embedded PostgreSQL for local runs |
 | DevOps | Docker, Docker Compose, GitHub Actions |
 

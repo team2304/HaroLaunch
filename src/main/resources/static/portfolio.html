@@ -1,39 +1,59 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#0b1024">
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#09090b"><meta name="color-scheme" content="dark">
 <title>Developer portfolio — HaroLaunch</title>
 <meta name="description" content="Projects with live demos and source code, launched with HaroLaunch.">
 <meta property="og:type" content="profile"><meta property="og:title" content="Developer portfolio — HaroLaunch"><meta property="og:description" content="Projects with live demos and source code, launched with HaroLaunch.">
 <meta name="twitter:card" content="summary">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
-<link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@600;700;800&display=swap" rel="stylesheet"><style>
-:root{--ink:#121a2e;--muted:#6b7590;--line:#e6e9f2;--blue:#5b5cf0;--bg:#f5f6fb;--grad:linear-gradient(135deg,#5b5cf0 0%,#9b4dff 55%,#ec4899 100%)}
-*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.55 'DM Sans',sans-serif;-webkit-font-smoothing:antialiased}
-.hero{background:radial-gradient(900px 420px at 0% 0%,#3b2bbf 0%,transparent 60%),radial-gradient(700px 380px at 100% 100%,#a2167a 0%,transparent 55%),#0b1024;color:#fff;padding:30px 22px 70px}
-.wrap{max-width:1000px;margin:auto}.top{display:flex;justify-content:space-between;align-items:center;margin-bottom:60px}
-.brand{display:flex;align-items:center;gap:10px;font:800 18px Manrope,sans-serif}.mark{width:34px;height:34px;border-radius:10px;background:var(--grad);display:grid;place-items:center}
-.top a{color:#c4b5fd;text-decoration:none;font-weight:700;font-size:13px;border:1px solid #ffffff2a;border-radius:999px;padding:8px 14px}.top a:hover{background:#ffffff10}
-.avatar{width:72px;height:72px;border-radius:20px;background:var(--grad);display:grid;place-items:center;font:800 30px Manrope,sans-serif;box-shadow:0 14px 40px #9b4dff55}
-.eyebrow{font-size:11px;color:#a5b4fc;letter-spacing:1.4px;text-transform:uppercase;font-weight:800;margin-top:22px}
-.title{font:800 clamp(34px,6vw,56px)/1.05 Manrope,sans-serif;letter-spacing:-2px;margin:10px 0}
-.sub{font-size:16px;color:#c7cbe6;max-width:600px;margin:0}
-.counts{display:flex;gap:26px;margin-top:26px}.counts b{display:block;font:800 26px Manrope,sans-serif}.counts span{font-size:12px;color:#9aa0c8}
-.body{max-width:1000px;margin:-36px auto 0;padding:0 22px 80px}
-.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
-.card{background:#fff;border:1px solid var(--line);border-radius:16px;padding:22px;box-shadow:0 1px 2px #1218300a,0 14px 36px #12183014;display:flex;flex-direction:column;transition:transform .15s,box-shadow .15s}
-.card:hover{transform:translateY(-3px);box-shadow:0 1px 2px #1218300a,0 22px 48px #1218301f}
-.card h3{font:800 18px Manrope,sans-serif;margin:0}.card p{color:var(--muted);margin:8px 0 14px;flex:1}
-.head{display:flex;justify-content:space-between;align-items:start;gap:10px}
-.live{display:inline-flex;align-items:center;gap:6px;font-size:11px;font-weight:800;border-radius:999px;padding:4px 10px;background:#e9f9ef;color:#16a34a;white-space:nowrap}.live::before{content:"";width:7px;height:7px;border-radius:50%;background:currentColor}
-.tags{display:flex;flex-wrap:wrap;gap:6px}.tag{font-size:10.5px;color:#4b3fd6;background:#efedff;border-radius:999px;padding:5px 9px;font-weight:800}
-.links{display:flex;gap:8px;border-top:1px solid var(--line);padding-top:14px;margin-top:16px}
-.links a{flex:1;text-align:center;text-decoration:none;font-size:12.5px;font-weight:800;border-radius:10px;padding:9px}
-.links a.demo{background:var(--grad);color:#fff}.links a.code{background:#f1f3f8;color:var(--ink)}
-.empty,.error{padding:30px;background:#fff;border:1px solid var(--line);border-radius:16px;color:var(--muted);text-align:center}
-footer{margin-top:50px;color:#9aa5b5;font-size:12px;text-align:center}footer a{color:var(--blue);text-decoration:none;font-weight:700}
-@media(max-width:700px){.grid{grid-template-columns:1fr}.top{margin-bottom:40px}}
+<link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700;12..96,800&family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap" rel="stylesheet"><style>
+:root{--bg:#09090b;--surface:#121215;--surface2:#18181c;--line:#25252b;--line2:#303038;--text:#ededef;--muted:#8d8d96;--dim:#5f5f68;--accent:#ff5b1f;--accent2:#ff8a4c;--live:#3ddc84;--display:'Bricolage Grotesque',system-ui,sans-serif;--body:'Geist',system-ui,sans-serif;--mono:'Geist Mono',ui-monospace,monospace;--ease:cubic-bezier(.2,.8,.2,1)}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:15px/1.6 var(--body);-webkit-font-smoothing:antialiased}::selection{background:var(--accent);color:#1a0a03}
+.hero{position:relative;overflow:hidden;padding:28px 24px 80px;border-bottom:1px solid var(--line);isolation:isolate}
+.hero .g{position:absolute;inset:0;z-index:-2;background-image:linear-gradient(var(--line) 1px,transparent 1px),linear-gradient(90deg,var(--line) 1px,transparent 1px);background-size:56px 56px;opacity:.4;mask-image:radial-gradient(ellipse 70% 80% at 30% 40%,#000 20%,transparent 75%)}
+.hero .glow{position:absolute;inset:0;z-index:-1;background:radial-gradient(560px circle at var(--mx,25%) var(--my,30%),#ff5b1f22,transparent 60%),radial-gradient(600px 300px at 95% 110%,#ff5b1f2a,transparent 65%)}
+.wrap{max-width:1080px;margin:auto}.top{display:flex;justify-content:space-between;align-items:center;margin-bottom:70px}
+.brand{display:flex;align-items:center;gap:10px;font:700 17px var(--display)}.mark{width:30px;height:30px;border-radius:8px;background:var(--accent);color:#1a0a03;display:grid;place-items:center;font-weight:800}
+.top a{color:var(--text);text-decoration:none;font:600 13px var(--body);border:1px solid var(--line2);border-radius:10px;padding:9px 14px;background:#ffffff05;transition:border-color .2s}.top a:hover{border-color:var(--accent)}
+.eyebrow{font:500 12px var(--mono);color:var(--accent);letter-spacing:.06em;text-transform:uppercase}
+.title{font:800 clamp(48px,9vw,112px)/.92 var(--display);letter-spacing:-.055em;margin:16px 0 20px}
+.title span{display:inline-block;animation:up .9s var(--ease) both}
+@keyframes up{from{opacity:0;transform:translateY(40px)}}
+.sub{font-size:18px;color:var(--muted);max-width:560px;margin:0}
+.counts{display:flex;gap:0;margin-top:34px;border:1px solid var(--line);border-radius:14px;overflow:hidden;width:max-content;max-width:100%;background:var(--surface)}
+.counts div{padding:14px 24px;border-right:1px solid var(--line)}.counts div:last-child{border-right:0}
+.counts b{display:block;font:800 30px/1 var(--display);letter-spacing:-.03em}.counts span{font:500 11px var(--mono);color:var(--dim);text-transform:uppercase;letter-spacing:.05em}
+.counts div:nth-child(2) b{color:var(--live)}
+.body{max-width:1080px;margin:0 auto;padding:44px 24px 90px}
+.section-title{display:flex;align-items:baseline;justify-content:space-between;margin-bottom:18px}
+.section-title h2{font:700 24px var(--display);letter-spacing:-.03em;margin:0}.section-title span{font:500 12px var(--mono);color:var(--dim)}
+.grid{display:grid;grid-template-columns:repeat(6,1fr);gap:14px}
+.card{position:relative;grid-column:span 3;background:var(--surface);border:1px solid var(--line);border-radius:18px;padding:26px;display:flex;flex-direction:column;min-height:250px;isolation:isolate;opacity:0;transform:translateY(18px);transition:opacity .7s var(--ease),transform .7s var(--ease),border-color .3s}
+.card.in{opacity:1;transform:none}
+.card.feature{grid-column:span 6;min-height:280px}
+.card.third{grid-column:span 2}
+.card::before{content:"";position:absolute;inset:-1px;border-radius:inherit;padding:1px;background:radial-gradient(340px circle at var(--x,50%) var(--y,0%),#ff5b1fa0,transparent 60%);-webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask-composite:exclude;opacity:0;transition:opacity .3s;pointer-events:none}
+.card::after{content:"";position:absolute;inset:0;border-radius:inherit;z-index:-1;background:radial-gradient(500px circle at var(--x,50%) var(--y,0%),#ff5b1f10,transparent 55%);opacity:0;transition:opacity .3s}
+.card:hover::before,.card:hover::after{opacity:1}
+.idx{font:500 12px var(--mono);color:var(--dim)}
+.head{display:flex;justify-content:space-between;align-items:start;gap:10px;margin-top:10px}
+.card h3{font:700 26px/1.1 var(--display);letter-spacing:-.035em;margin:0}.card.feature h3{font-size:clamp(30px,4vw,46px)}
+.card p{color:var(--muted);margin:12px 0 18px;flex:1;max-width:620px}
+.live{display:inline-flex;align-items:center;gap:7px;font:500 11px var(--mono);border-radius:999px;padding:5px 11px;background:#3ddc841f;border:1px solid #3ddc8440;color:var(--live);white-space:nowrap}.live::before{content:"";width:7px;height:7px;border-radius:50%;background:currentColor;animation:ping 2s infinite}
+@keyframes ping{0%{box-shadow:0 0 0 0 currentColor}70%,100%{box-shadow:0 0 0 7px transparent}}
+.tags{display:flex;flex-wrap:wrap;gap:6px}.tag{font:500 11px var(--mono);color:#c3c3cc;background:var(--surface2);border:1px solid var(--line2);border-radius:6px;padding:4px 8px}
+.links{display:flex;gap:8px;margin-top:20px}
+.links a{display:inline-flex;align-items:center;gap:6px;text-decoration:none;font:600 13px var(--body);border-radius:10px;padding:10px 16px;transition:transform .15s,background .15s}
+.links a:active{transform:scale(.97)}
+.links a.demo{background:var(--accent);color:#1a0a03}.links a.demo:hover{background:#ff6c34}
+.links a.code{background:var(--surface2);border:1px solid var(--line2);color:var(--text)}.links a.code:hover{border-color:#44444d}
+.url{font:500 12px var(--mono);color:var(--dim);margin-top:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.empty,.error{padding:40px;background:var(--surface);border:1px solid var(--line);border-radius:18px;color:var(--muted);text-align:center}
+footer{margin-top:60px;padding-top:24px;border-top:1px solid var(--line);color:var(--dim);font:500 12px var(--mono);display:flex;justify-content:space-between;flex-wrap:wrap;gap:10px}footer a{color:var(--accent2);text-decoration:none}
+@media(max-width:800px){.card,.card.third{grid-column:span 6}.top{margin-bottom:44px}.counts div{padding:12px 16px}}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}.card{opacity:1;transform:none}}
 </style></head><body>
-<header class="hero"><div class="wrap"><div class="top"><div class="brand"><span class="mark">H</span>HaroLaunch</div><a href="/">Launch your own →</a></div><div id="heroContent"><div class="sub">Loading portfolio…</div></div></div></header>
-<main class="body"><section id="content"></section><footer>Launched with <a href="/">HaroLaunch</a> — from ZIP to live in minutes.</footer></main>
+<header class="hero"><div class="g" aria-hidden="true"></div><div class="glow" aria-hidden="true"></div><div class="wrap"><div class="top"><div class="brand"><span class="mark">H</span>HaroLaunch</div><a href="/">Launch your own →</a></div><div id="heroContent"><div class="sub">Loading portfolio…</div></div></div></header>
+<main class="body"><section id="content"></section><footer><span>Launched with <a href="/">HaroLaunch</a></span><span>ZIP → GitHub → Live</span></footer></main>
 <script>
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const pathSlug=location.pathname.startsWith('/u/')?decodeURIComponent(location.pathname.slice(3).replace(/\/$/,'')):null;
@@ -46,9 +66,15 @@ async function load(){
     if(!r.ok)throw Error(p.detail||'This portfolio is unavailable.');
     document.title=p.displayName+' — Portfolio';
     const live=p.projects.filter(x=>x.deploymentUrl).length,repos=p.projects.filter(x=>x.repositoryUrl).length;
-    hero.innerHTML=`<div class="avatar">${esc((p.displayName||'D').slice(0,1).toUpperCase())}</div><div class="eyebrow">Developer portfolio</div><h1 class="title">${esc(p.displayName)}</h1><p class="sub">Projects I've built and shipped — each with a live demo or its source code.</p><div class="counts"><div><b>${p.projects.length}</b><span>Projects</span></div><div><b>${live}</b><span>Live demos</span></div><div><b>${repos}</b><span>Open source</span></div></div>`;
-    content.innerHTML=p.projects.length?`<div class="grid">${p.projects.map(x=>`<article class="card"><div class="head"><h3>${esc(x.name)}</h3>${x.deploymentUrl?'<span class="live">Live</span>':''}</div><p>${esc(x.description||'A '+x.framework+' project.')}</p><div class="tags">${[x.language,x.framework,x.buildTool].filter(t=>t&&t!=='Unknown'&&t!=='None').map(t=>`<span class="tag">${esc(t)}</span>`).join('')}</div><div class="links">${x.deploymentUrl?`<a class="demo" href="${esc(x.deploymentUrl)}" target="_blank" rel="noopener">Live demo ↗</a>`:''}${x.repositoryUrl?`<a class="code" href="${esc(x.repositoryUrl)}" target="_blank" rel="noopener">Source code ↗</a>`:''}</div></article>`).join('')}</div>`:'<div class="empty">No projects have been shared yet.</div>';
+    const first=(p.displayName||'Developer').split(' ');
+    hero.innerHTML=`<div class="eyebrow">// developer portfolio</div><h1 class="title">${first.map((w,i)=>`<span style="animation-delay:${i*90}ms">${esc(w)}</span>`).join(' ')}</h1><p class="sub">Projects I've built and shipped — open them live or read the source.</p><div class="counts"><div><b>${p.projects.length}</b><span>Projects</span></div><div><b>${live}</b><span>Live now</span></div><div><b>${repos}</b><span>Open source</span></div></div>`;
+    const n=p.projects.length;
+    const size=i=>i===0&&n%2===1?'feature':'';
+    content.innerHTML=n?`<div class="section-title"><h2>Selected work</h2><span>${String(n).padStart(2,'0')} projects</span></div><div class="grid">${p.projects.map((x,i)=>`<article class="card ${size(i)}"><span class="idx">${String(i+1).padStart(2,'0')} — ${esc(x.framework)}</span><div class="head"><h3>${esc(x.name)}</h3>${x.deploymentUrl?'<span class="live">Live</span>':''}</div><p>${esc(x.description||'A '+x.framework+' project.')}</p><div class="tags">${[x.language,x.buildTool].filter(t=>t&&t!=='Unknown'&&t!=='None').map(t=>`<span class="tag">${esc(t)}</span>`).join('')}</div>${x.deploymentUrl?`<div class="url">${esc(x.deploymentUrl.replace(/^https:\/\//,''))}</div>`:''}<div class="links">${x.deploymentUrl?`<a class="demo" href="${esc(x.deploymentUrl)}" target="_blank" rel="noopener">Open live ↗</a>`:''}${x.repositoryUrl?`<a class="code" href="${esc(x.repositoryUrl)}" target="_blank" rel="noopener">Source code</a>`:''}</div></article>`).join('')}</div>`:'<div class="empty">No projects have been shared yet.</div>';
+    const io=new IntersectionObserver(es=>es.forEach(e=>{if(e.isIntersecting){e.target.classList.add('in');io.unobserve(e.target)}}),{threshold:.1});
+    document.querySelectorAll('.card').forEach((c,i)=>{c.style.transitionDelay=Math.min(i*80,400)+'ms';io.observe(c)});
   }catch(e){hero.innerHTML='<h1 class="title">Portfolio</h1>';content.innerHTML=`<div class="error">${esc(e.message)}</div>`}
 }
 load();
+if(matchMedia('(pointer:fine)').matches){document.addEventListener('pointermove',e=>{const c=e.target.closest?.('.card');if(c){const r=c.getBoundingClientRect();c.style.setProperty('--x',e.clientX-r.left+'px');c.style.setProperty('--y',e.clientY-r.top+'px')}const h=document.querySelector('.hero');if(h&&e.clientY<h.offsetHeight){h.style.setProperty('--mx',e.clientX/innerWidth*100+'%');h.style.setProperty('--my',e.clientY/h.offsetHeight*100+'%')}},{passive:true})}
 </script></body></html>

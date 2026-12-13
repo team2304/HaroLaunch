@@ -59,4 +59,13 @@ class ProjectAnalyzerTest {
         assertThat(analysis.framework()).isEqualTo("Android");
         assertThat(analysis.deploymentSupported()).isFalse();
     }
+
+    @Test
+    void analysisSavedBeforeNewFieldsStillLoads() {
+        String legacy = "{\"language\":\"Java\",\"framework\":\"Spring Boot\",\"buildTool\":\"Maven\",\"projectType\":\"BACKEND\","
+                + "\"detectedFiles\":[\"pom.xml\"],\"deploymentSupported\":true}";
+        var analysis = tools.jackson.databind.json.JsonMapper.builder().build().readValue(legacy, ProjectAnalyzer.Analysis.class);
+        assertThat(analysis.staticSite()).isFalse();
+        assertThat(analysis.framework()).isEqualTo("Spring Boot");
+    }
 }

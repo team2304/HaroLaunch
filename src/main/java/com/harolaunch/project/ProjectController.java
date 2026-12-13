@@ -98,6 +98,16 @@ public class ProjectController {
         return projects.setPortfolioVisibility(ownerId(auth), id, body.publiclyVisible());
     }
 
+    @GetMapping("/projects/{id}/deployment/status")
+    com.harolaunch.deploy.LinkHealthChecker.Health deploymentStatus(Authentication auth, @PathVariable UUID id) {
+        return projects.deploymentStatus(ownerId(auth), id);
+    }
+
+    @PostMapping("/projects/{id}/readme/regenerate")
+    ProjectService.ProjectView regenerateReadme(Authentication auth, @PathVariable UUID id) {
+        return projects.regenerateReadme(ownerId(auth), id);
+    }
+
     @GetMapping("/projects/{id}/deployment-guide")
     ProjectService.DeploymentGuide deploymentGuide(Authentication auth, @PathVariable UUID id) {
         return projects.deploymentGuide(ownerId(auth), id);

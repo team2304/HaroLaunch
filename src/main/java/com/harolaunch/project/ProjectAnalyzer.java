@@ -11,7 +11,13 @@ import org.springframework.stereotype.Component;
 public class ProjectAnalyzer {
     public record Analysis(String language, String framework, String buildTool, String projectType,
                            List<String> detectedFiles, boolean deploymentSupported,
-                           boolean staticSite, String runCommand) {}
+                           Boolean staticSite, String runCommand) {
+        /** Projects analysed before these fields existed have them missing in stored JSON. */
+        public Analysis {
+            staticSite = Boolean.TRUE.equals(staticSite);
+            if (runCommand == null) runCommand = "See the project files";
+        }
+    }
 
     public Analysis analyze(Set<String> files) {
         Predicate<String> any = suffix -> files.stream().anyMatch(f -> f.equals(suffix) || f.endsWith("/" + suffix));

@@ -17,10 +17,14 @@ import org.springframework.web.multipart.MultipartFile;
 
 @Component
 public class ZipProjectStorage {
-    private static final int MAX_ENTRIES = 5000;
+    private static final int MAX_ENTRIES = 5000;          // project files kept after filtering
+    private static final int MAX_RAW_ENTRIES = 200_000;   // everything in the archive, including skipped folders
     private static final long MAX_UNPACKED_BYTES = 250L * 1024 * 1024;
-    private static final Set<String> JUNK_DIRECTORIES = Set.of("node_modules", "target", "dist", "build", "out", ".venv", "venv",
-            "__pycache__", ".idea", ".vscode", ".gradle", ".next", "coverage");
+    /** Skipped wherever they appear: dependencies, caches, IDE and OS metadata. */
+    private static final Set<String> JUNK_DIRECTORIES = Set.of("node_modules", ".venv", "venv", "__pycache__", ".idea", ".vscode",
+            ".gradle", "__macosx", ".pytest_cache", ".mypy_cache");
+    /** Build output, skipped only at the project root so source packages named "build" or "out" survive. */
+    private static final Set<String> BUILD_OUTPUT = Set.of("target", "dist", "build", "out", "coverage", ".next");
     private static final Set<String> JUNK_FILES = Set.of(".ds_store", "thumbs.db");
     private final Path root;
 
@@ -40,9 +44,10 @@ public class ZipProjectStorage {
             ZipEntry entry;
             byte[] buffer = new byte[8192];
             while ((entry = zip.getNextEntry()) != null) {
-                if (++entries > MAX_ENTRIES) throw new IllegalArgumentException("The ZIP contains too many entries.");
+                if (++entries > MAX_RAW_ENTRIES) throw new IllegalArgumentException("The ZIP contains too many entries.");
                 String name = safeName(entry.getName());
                 if (!entry.isDirectory() && !ignored(name)) {
+                    if (files.size() >= MAX_ENTRIES) throw new IllegalArgumentException("The project contains more than 5,000 files.");
                     if (!files.add(name)) throw new IllegalArgumentException("The ZIP contains duplicate file paths.");
                     int read;
                     while ((read = zip.read(buffer)) != -1) {
@@ -56,7 +61,11 @@ public class ZipProjectStorage {
         if (files.isEmpty()) throw new IllegalArgumentException("The ZIP does not contain any publishable files.");
         String rootFolder = commonRoot(files);
         Set<String> projectFiles = new HashSet<>();
-        for (String file : files) projectFiles.add(strip(file, rootFolder));
+        for (String file : files) {
+            String path = strip(file, rootFolder);
+            if (!buildOutput(path)) projectFiles.add(path);
+        }
+        if (projectFiles.isEmpty()) throw new IllegalArgumentException("The ZIP does not contain any publishable files.");
         Path destination = root.resolve(projectId + ".zip").normalize();
         if (!destination.startsWith(root)) throw new IllegalArgumentException("Invalid project path.");
         Files.createDirectories(root);
@@ -78,9 +87,15 @@ public class ZipProjectStorage {
         String file = parts[parts.length - 1];
         for (int i = 0; i < parts.length - 1; i++)
             if (parts[i].equals(".git") || JUNK_DIRECTORIES.contains(parts[i])) return true;
-        return file.equals(".git") || JUNK_FILES.contains(file)
+        return file.equals(".git") || JUNK_FILES.contains(file) || file.startsWith("._")
                 || (file.startsWith(".env") && !file.equals(".env.example"))
                 || lower.endsWith(".pem") || lower.endsWith(".key") || lower.endsWith(".p12") || lower.endsWith(".jks");
+    }
+
+    /** True for build output at the project root, e.g. target/app.jar; expects a root-stripped path. */
+    public static boolean buildOutput(String projectPath) {
+        int slash = projectPath.indexOf('/');
+        return slash > 0 && BUILD_OUTPUT.contains(projectPath.substring(0, slash).toLowerCase(java.util.Locale.ROOT));
     }
 
     /** Returns "folder/" when every file lives under the same single top-level folder, otherwise "". */

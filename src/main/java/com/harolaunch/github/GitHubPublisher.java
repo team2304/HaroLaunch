@@ -53,7 +53,7 @@ public class GitHubPublisher {
         String fullName = string(repo, "full_name");
         String apiBase = "/repos/" + fullName;
         String defaultBranch = repo.get("default_branch") instanceof String name ? name : "main";
-        String branch = requestedBranch.isBlank() ? (existing.isBlank() ? "main" : defaultBranch) : requestedBranch;
+        String branch = requestedBranch.isBlank() ? defaultBranch : requestedBranch;
 
         // A brand-new repo starts from its default branch; an existing repo publishes onto the chosen branch.
         String sourceBranch = existing.isBlank() ? defaultBranch : branch;
@@ -134,6 +134,7 @@ public class GitHubPublisher {
                 String original = ZipProjectStorage.safeName(entry.getName());
                 if (entry.isDirectory() || ZipProjectStorage.ignored(original)) continue;
                 String path = ZipProjectStorage.strip(original, root);
+                if (ZipProjectStorage.buildOutput(path)) continue;
                 byte[] bytes = zip.readNBytes(MAX_FILE_BYTES + 1);
                 if (bytes.length > MAX_FILE_BYTES) throw new IllegalArgumentException("Each GitHub file must be 20 MB or smaller.");
                 if (path.equalsIgnoreCase("README.md")) { path = "README.md"; bytes = project.getReadmeContent().getBytes(StandardCharsets.UTF_8); }

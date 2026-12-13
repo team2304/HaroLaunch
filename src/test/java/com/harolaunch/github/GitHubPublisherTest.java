@@ -178,4 +178,23 @@ class GitHubPublisherTest {
         verify(client).call(eq("PATCH"), eq(API + "/git/refs/heads/main"), eq(TOKEN),
                 eq(Map.of("sha", "commit2", "force", false)));
     }
+
+    @Test
+    void newRepoWithoutBranchPublishesToItsDefaultBranch() throws Exception {
+        when(client.call(eq("POST"), eq("/user/repos"), eq(TOKEN), any())).thenReturn(Map.of(
+                "full_name", "dev/site", "html_url", "https://github.com/dev/site", "default_branch", "master", "private", true));
+        when(client.call("GET", API + "/git/ref/heads/master", TOKEN, null)).thenReturn(Map.of("object", Map.of("sha", "commit1")));
+        when(client.call("GET", API + "/git/commits/commit1", TOKEN, null)).thenReturn(Map.of("tree", Map.of("sha", "tree0")));
+        publisher.publish(project("{}", "index.html"), TOKEN, options(true), Map.of());
+        verify(client).call(eq("PATCH"), eq(API + "/git/refs/heads/master"), eq(TOKEN), eq(Map.of("sha", "commit2", "force", false)));
+        verify(client, never()).call(eq("POST"), eq(API + "/git/refs"), anyString(), any());
+    }
+
+    @Test
+    void publishSkipsMacMetadataAndRootBuildOutput() throws Exception {
+        newRepo(true, false);
+        publisher.publish(project("{}", "site/index.html", "__MACOSX/site/._index.html", "site/dist/bundle.js", "site/src/build/tool.js"),
+                TOKEN, options(true), Map.of());
+        assertThat(publishedTree()).containsOnlyKeys("index.html", "src/build/tool.js", "README.md");
+    }
 }

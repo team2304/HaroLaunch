@@ -34,7 +34,8 @@ class ZipProjectStorageTest {
     void ignoresDependencyAndBuildFoldersAtAnyDepth() {
         assertThat(ZipProjectStorage.ignored("node_modules/react/index.js")).isTrue();
         assertThat(ZipProjectStorage.ignored("web/node_modules/x.js")).isTrue();
-        assertThat(ZipProjectStorage.ignored("target/app.jar")).isTrue();
+        assertThat(ZipProjectStorage.buildOutput("target/app.jar")).isTrue();
+        assertThat(ZipProjectStorage.buildOutput("src/build/tool.js")).isFalse();
         assertThat(ZipProjectStorage.ignored("api/.venv/lib/site.py")).isTrue();
         assertThat(ZipProjectStorage.ignored("src/__pycache__/a.pyc")).isTrue();
         assertThat(ZipProjectStorage.ignored(".DS_Store")).isTrue();
@@ -95,5 +96,32 @@ class ZipProjectStorageTest {
         var upload = new MockMultipartFile("file", "evil.zip", "application/zip", zip("../../etc/passwd"));
         assertThatThrownBy(() -> storage.store(upload, UUID.randomUUID()))
                 .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("unsafe");
+    }
+
+    @Test
+    void macOsMetadataDoesNotBreakRootFlattening() throws Exception {
+        var storage = new ZipProjectStorage(storageRoot.toString());
+        var upload = new MockMultipartFile("file", "myapp.zip", "application/zip",
+                zip("myapp/index.html", "__MACOSX/myapp/._index.html", "myapp/._style.css", "myapp/style.css"));
+        assertThat(storage.store(upload, UUID.randomUUID()).files()).isEqualTo(Set.of("index.html", "style.css"));
+    }
+
+    @Test
+    void hugeNodeModulesDoesNotHitEntryLimit() throws Exception {
+        var storage = new ZipProjectStorage(storageRoot.toString());
+        String[] paths = new String[6001];
+        paths[0] = "web/package.json";
+        for (int i = 1; i < paths.length; i++) paths[i] = "web/node_modules/pkg" + i + "/index.js";
+        var upload = new MockMultipartFile("file", "web.zip", "application/zip", zip(paths));
+        assertThat(storage.store(upload, UUID.randomUUID()).files()).containsExactly("package.json");
+    }
+
+    @Test
+    void buildOutputFoldersAreOnlyDroppedAtProjectRoot() throws Exception {
+        var storage = new ZipProjectStorage(storageRoot.toString());
+        var upload = new MockMultipartFile("file", "api.zip", "application/zip",
+                zip("api/pom.xml", "api/target/app.jar", "api/src/main/java/com/acme/build/BuildService.java", "api/web/dist/keep.js"));
+        assertThat(storage.store(upload, UUID.randomUUID()).files())
+                .containsExactlyInAnyOrder("pom.xml", "src/main/java/com/acme/build/BuildService.java", "web/dist/keep.js");
     }
 }

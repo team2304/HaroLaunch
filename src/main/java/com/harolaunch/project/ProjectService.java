@@ -89,7 +89,7 @@ public class ProjectService {
         Project project = owned(ownerId, projectId);
         PublishingJob job = jobs.save(new PublishingJob(project.getId(), ownerId));
         try {
-            publishingWorker.publish(ownerId, projectId, job.getId(), token, options);
+            publishingWorker.publish(ownerId, projectId, job.getId(), token, options, java.util.Map.of());
         } catch (RuntimeException exception) {
             job.fail("The publishing queue is full. Please try again shortly.");
             jobs.save(job);

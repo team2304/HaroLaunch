@@ -16,6 +16,8 @@ public class PublishingJob {
     @Column(nullable = false, length = 20) private String status;
     @Column(name = "repository_url", length = 500) private String repositoryUrl;
     @Column(name = "error_message", columnDefinition = "text") private String errorMessage;
+    @Column(name = "deployment_url", length = 500) private String deploymentUrl;
+    @Column(columnDefinition = "text") private String note;
     @Column(name = "created_at", nullable = false) private Instant createdAt;
     @Column(name = "completed_at") private Instant completedAt;
     protected PublishingJob() {}
@@ -31,6 +33,10 @@ public class PublishingJob {
     public String getErrorMessage() { return errorMessage; }
     public Instant getCreatedAt() { return createdAt; }
     public Instant getCompletedAt() { return completedAt; }
-    public void succeed(String url) { status = "SUCCEEDED"; repositoryUrl = url; completedAt = Instant.now(); }
+    public String getDeploymentUrl() { return deploymentUrl; }
+    public String getNote() { return note; }
+    public void succeed(String url, String liveUrl, String note) {
+        status = "SUCCEEDED"; repositoryUrl = url; deploymentUrl = liveUrl; this.note = note; completedAt = Instant.now();
+    }
     public void fail(String message) { status = "FAILED"; errorMessage = message; completedAt = Instant.now(); }
 }

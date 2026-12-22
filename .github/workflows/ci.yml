@@ -15,7 +15,24 @@ jobs:
           distribution: temurin
           java-version: '21'
           cache: maven
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Test the frontend helpers
+        run: node --test "src/test/js/*.test.js"
       - name: Build and test
         run: mvn -B -ntp verify
       - name: Build Docker image
         run: docker build -t harolaunch:ci .
+      - name: Start the containers and use the app
+        run: |
+          export JWT_SECRET="$(openssl rand -base64 48 | tr -d '\n')"
+          docker compose up --build -d
+          for attempt in $(seq 60); do curl -sf http://localhost:8080/actuator/health && break; sleep 2; done
+          token=$(curl -sSf http://localhost:8080/api/v1/auth/register -H 'Content-Type: application/json' \
+            -d '{"email":"ci@example.com","displayName":"CI","password":"correct horse battery"}' | jq -er .accessToken)
+          echo '<h1>Hi</h1>' > index.html && zip -q site.zip index.html
+          curl -sSf http://localhost:8080/api/v1/projects -H "Authorization: Bearer $token" -F file=@site.zip | jq -e '.analysis.staticSite'
+      - name: Container logs
+        if: failure()
+        run: JWT_SECRET=unused docker compose logs --tail 100

@@ -2,6 +2,10 @@
 
 const API = '/api/v1';
 const TOKEN_KEY = 'harolaunch-token';
+const MAX_UPLOAD_MB = 100;
+// Opens GitHub's form with everything filled in that a publish can need.
+const NEW_TOKEN_URL = 'https://github.com/settings/personal-access-tokens/new?name=HaroLaunch&description=Publish+projects+from+HaroLaunch'
+  + '&administration=write&contents=write&pages=write&workflows=write';
 
 const state = {
   token: sessionStorage.getItem(TOKEN_KEY),
@@ -9,6 +13,7 @@ const state = {
   projects: [],
   jobs: null,
   signingUp: false,
+  view: 0, // counts page changes, so that an answer for a page the user has left is not shown
 };
 
 // ---------------------------------------------------------------------------
@@ -17,75 +22,25 @@ const state = {
 
 const $ = (id) => document.getElementById(id);
 
-function esc(value) {
-  return String(value ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-}
-
 function icon(name, size = '') {
   return `<svg class="icon ${size}"><use href="#i-${name}"/></svg>`;
-}
-
-function timeAgo(iso) {
-  const seconds = Math.round((Date.now() - new Date(iso).getTime()) / 1000);
-  if (seconds < 60) return 'just now';
-  const units = [['year', 31536000], ['month', 2592000], ['day', 86400], ['hour', 3600], ['minute', 60]];
-  for (const [unit, size] of units) {
-    const n = Math.floor(seconds / size);
-    if (n >= 1) return `${n} ${unit}${n > 1 ? 's' : ''} ago`;
-  }
-  return 'just now';
-}
-
-function shortUrl(url) {
-  return String(url || '').replace(/^https?:\/\//, '').replace(/\/$/, '');
 }
 
 function repoName(url) {
   return shortUrl(url).replace(/^github\.com\//, '');
 }
 
-// Project identity: a stable colour per name, initials and language colours.
-function hue(text) {
-  let h = 0;
-  for (const ch of String(text)) h = (h * 31 + ch.charCodeAt(0)) % 360;
-  return h;
-}
-
-function initials(name) {
-  const words = String(name).replace(/[-_.]/g, ' ').split(/\s+/).filter(Boolean);
-  return (words.length > 1 ? words[0][0] + words[1][0] : String(name).slice(0, 2)).toUpperCase();
-}
-
 function tile(project, size = '') {
   return `<span class="tile ${size}" style="--h:${hue(project.name)}">${esc(initials(project.name))}</span>`;
 }
 
-const LANGUAGE_COLORS = {
-  java: '#b07219', javascript: '#f1e05a', typescript: '#3178c6', python: '#3572A5', html: '#e34c26',
-  css: '#663399', go: '#00ADD8', kotlin: '#A97BFF', php: '#4F5D95', ruby: '#701516', rust: '#dea584',
-  'c#': '#178600', dart: '#00B4AB', swift: '#F05138',
-};
-
-const known = (value) => !!value && !/^(unknown|none)$/i.test(value);
-// Leaves out descriptions such as "Static website" or "Python web application".
-const isTool = (value) => known(value) && !/website|application|project/i.test(value);
-
-// "Kotlin/Java (Android)" becomes ["Kotlin", "Java"].
-function languages(project) {
-  return String(project.analysis?.language || '').split('/').map((l) => l.replace(/\(.*?\)/g, '').trim()).filter(known);
-}
-
-function languageColor(name) {
-  return LANGUAGE_COLORS[name.toLowerCase()] || '#8c959f';
-}
-
 function language(project) {
-  const first = languages(project)[0];
+  const first = languages(project.analysis?.language)[0];
   return first ? `<span class="lang" style="--lc:${languageColor(first)}">${esc(first)}</span>` : '';
 }
 
 function langBar(project) {
-  const list = languages(project);
+  const list = languages(project.analysis?.language);
   const parts = list.length ? list.map((l) => languageColor(l)) : ['#d1d9e0'];
   return `<div class="lang-bar" title="${esc(list.join(', ') || 'Language not detected')}">${parts.map((c) => `<span style="--lc:${c}"></span>`).join('')}</div>`;
 }
@@ -172,67 +127,30 @@ function toast(message, isError = false) {
   toastTimer = setTimeout(() => el.classList.add('hidden'), 4500);
 }
 
-async function api(path, options = {}) {
+async function request(path, options = {}) {
+  const token = state.token;
   const headers = { ...(options.headers || {}) };
-  if (state.token) headers.Authorization = 'Bearer ' + state.token;
+  if (token) headers.Authorization = 'Bearer ' + token;
   if (options.body && !(options.body instanceof FormData)) headers['Content-Type'] = 'application/json';
 
-  const response = await fetch(API + path, { ...options, headers });
-  if (response.status === 401) {
+  const response = await fetch(API + path, { ...options, headers }).catch(() => {
+    throw new Error('HaroLaunch could not be reached. Check your connection and try again.');
+  });
+  // Signed out in the meantime: whoever asked is gone, so this never answers.
+  if (token !== state.token) return new Promise(() => {});
+  if (response.ok) return response;
+  if (response.status === 401 && token) {
     signOut();
-    throw new Error('Your session has expired. Please sign in again.');
+    $('authError').textContent = 'Your session has expired. Please sign in again.';
+    return new Promise(() => {});
   }
-  const data = response.status === 204 ? null : await response.json().catch(() => null);
-  if (!response.ok) throw new Error(data?.detail || 'Something went wrong. Please try again.');
-  return data;
+  const problem = await response.json().catch(() => null);
+  throw Object.assign(new Error(problem?.detail || 'Something went wrong. Please try again.'), { status: response.status });
 }
 
-// Minimal Markdown renderer for README previews. Input is escaped first.
-function renderMarkdown(source) {
-  const inline = (text) => text
-    .replace(/`([^`]+)`/g, '<code>$1</code>')
-    .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
-    .replace(/\[([^\]]+)\]\((https:\/\/[^)\s]+)\)/g, '<a href="$2" target="_blank" rel="noopener">$1</a>');
-
-  const lines = esc(source).split('\n');
-  const html = [];
-  let i = 0;
-  while (i < lines.length) {
-    const line = lines[i];
-    if (line.startsWith('```')) {
-      const code = [];
-      i++;
-      while (i < lines.length && !lines[i].startsWith('```')) code.push(lines[i++]);
-      html.push(`<pre><code>${code.join('\n')}</code></pre>`);
-      i++;
-    } else if (/^#{1,3} /.test(line)) {
-      const level = line.match(/^#+/)[0].length;
-      html.push(`<h${level}>${inline(line.slice(level + 1))}</h${level}>`);
-      i++;
-    } else if (/^\s*[-*] /.test(line)) {
-      const items = [];
-      while (i < lines.length && /^\s*[-*] /.test(lines[i])) items.push(`<li>${inline(lines[i++].replace(/^\s*[-*] /, ''))}</li>`);
-      html.push(`<ul>${items.join('')}</ul>`);
-    } else if (line.startsWith('|')) {
-      const rows = [];
-      while (i < lines.length && lines[i].startsWith('|')) {
-        const cells = lines[i++].split('|').slice(1, -1).map((c) => c.trim());
-        if (cells.every((c) => /^-+$/.test(c))) continue;
-        rows.push(`<tr>${cells.map((c) => `<td>${inline(c)}</td>`).join('')}</tr>`);
-      }
-      html.push(`<table>${rows.join('')}</table>`);
-    } else if (/^-{3,}$/.test(line.trim())) {
-      html.push('<hr>');
-      i++;
-    } else if (line.trim()) {
-      const para = [];
-      while (i < lines.length && lines[i].trim() && !/^(#|```|\||\s*[-*] )/.test(lines[i])) para.push(lines[i++]);
-      html.push(`<p>${inline(para.join(' '))}</p>`);
-    } else {
-      i++;
-    }
-  }
-  return html.join('\n');
+async function api(path, options) {
+  const response = await request(path, options);
+  return response.status === 204 ? null : response.json();
 }
 
 // ---------------------------------------------------------------------------
@@ -245,9 +163,18 @@ function showSignIn() {
 }
 
 function signOut() {
-  state.token = null;
-  state.user = null;
+  Object.assign(state, { token: null, user: null, projects: [], jobs: null });
+  state.view++;
   sessionStorage.removeItem(TOKEN_KEY);
+  // Nothing of this account may be left for the next person at this computer.
+  closeDialog();
+  closeCommand();
+  $('dialogBox').innerHTML = '';
+  $('content').innerHTML = '';
+  $('toast').classList.add('hidden');
+  $('authForm').reset();
+  setAuthMode(false);
+  document.title = 'HaroLaunch';
   showSignIn();
 }
 
@@ -285,15 +212,21 @@ $('authForm').addEventListener('submit', async (event) => {
   }
 });
 
-$('logout').addEventListener('click', signOut);
+$('logout').addEventListener('click', () => {
+  signOut();
+  history.replaceState(null, '', location.pathname);
+});
 
 async function start() {
   if (!state.token) return showSignIn();
   try {
     state.user = await api('/auth/me');
   } catch (error) {
-    return showSignIn();
+    showSignIn();
+    $('authError').textContent = error.message;
+    return;
   }
+  $('password').value = '';
   $('authScreen').classList.add('hidden');
   $('app').classList.remove('hidden');
   $('accountName').textContent = state.user.displayName;
@@ -353,6 +286,7 @@ function route() {
     else a.removeAttribute('aria-current');
   });
   updateCounts();
+  state.view++;
   window.scrollTo(0, 0);
 
   if (name === 'projects' && id) return renderProject(id);
@@ -378,10 +312,6 @@ function setBreadcrumbs(...parts) {
 // ---------------------------------------------------------------------------
 
 const newestFirst = (a, b) => new Date(b.createdAt) - new Date(a.createdAt);
-
-function plural(n, word, many = word + 's') {
-  return `${n} ${n === 1 ? word : many}`;
-}
 
 function emptyProjects() {
   return `
@@ -436,7 +366,7 @@ function timelineItem(event) {
   const when = `<time title="${esc(new Date(event.at).toLocaleString())}">${timeAgo(event.at)}</time>`;
   if (event.kind === 'upload') {
     const p = event.project;
-    const found = [framework(p), languages(p).join(', ')].filter(Boolean).join(' in ');
+    const found = [framework(p), languages(p.analysis?.language).join(', ')].filter(Boolean).join(' in ');
     return `<li><span class="mark">${icon('upload', 'sm')}</span>
       <div><p>Uploaded ${projectLink(p)}</p><div class="note">${esc(p.originalFilename || '')}${found ? `. Detected ${esc(found)}.` : ''}</div></div>${when}</li>`;
   }
@@ -461,17 +391,24 @@ function timeline(events) {
   return `<ul class="timeline">${events.map(timelineItem).join('')}</ul>`;
 }
 
+// The Sunday on which the graph begins, a year ago.
+function graphStart() {
+  const start = new Date();
+  start.setHours(0, 0, 0, 0);
+  start.setDate(start.getDate() - 52 * 7 - start.getDay());
+  return start;
+}
+
 // A year of uploads and publishes, one square per day, like a contribution graph.
 function launchGraph(jobs) {
   const dayKey = (d) => `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
   const counts = {};
-  const dates = [...state.projects.map((p) => p.createdAt), ...jobs.map((j) => j.createdAt)];
+  const start = graphStart();
+  const dates = [...state.projects, ...jobs].map((x) => x.createdAt).filter((at) => new Date(at) >= start);
   dates.forEach((iso) => { const k = dayKey(new Date(iso)); counts[k] = (counts[k] || 0) + 1; });
 
   const today = new Date();
   today.setHours(0, 0, 0, 0);
-  const start = new Date(today);
-  start.setDate(start.getDate() - 52 * 7 - today.getDay());
   const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
   const cells = [];
   let lastMonth = -1;
@@ -514,7 +451,7 @@ async function renderOverview() {
   const onGitHub = count((x) => x.repositoryUrl);
   const live = count((x) => x.deploymentUrl);
   const listed = count((x) => x.portfolioPublic);
-  const stack = [...new Set(p.flatMap((x) => [...languages(x), x.analysis?.framework, x.analysis?.buildTool]).filter(isTool))];
+  const stack = [...new Set(p.flatMap((x) => [...languages(x.analysis?.language), x.analysis?.framework, x.analysis?.buildTool]).filter(isTool))];
   const waiting = p.find((x) => currentStop(x) !== -1);
   const first = u.displayName.split(' ')[0];
   const verb = (n) => (n === 1 ? 'is' : 'are');
@@ -556,9 +493,11 @@ async function renderOverview() {
       </div>
     </div>`;
 
+  const view = state.view;
   const jobs = await loadJobs();
-  if (!$('overviewFeed')) return;
-  $('graphTitle').textContent = `${plural(state.projects.length, 'upload')} and ${plural(jobs.length, 'publish', 'publishes')} in the last year`;
+  if (view !== state.view) return;
+  const thisYear = (list) => list.filter((x) => new Date(x.createdAt) >= graphStart()).length;
+  $('graphTitle').textContent = `${plural(thisYear(state.projects), 'upload')} and ${plural(thisYear(jobs), 'publish', 'publishes')} in the last year`;
   $('graphBox').innerHTML = launchGraph(jobs);
   const events = activityEvents(jobs);
   $('overviewFeed').innerHTML = events.length
@@ -612,9 +551,10 @@ async function renderActivity() {
   $('content').innerHTML = `
     <div class="page-head"><div><h1>Activity</h1><p>Every upload and every publish to GitHub, newest first.</p></div></div>
     <div class="box" id="activityList"><div class="empty"><p>Loading activity…</p></div></div>`;
+  const view = state.view;
   const jobs = await loadJobs();
+  if (view !== state.view) return;
   const box = $('activityList');
-  if (!box) return;
   const events = activityEvents(jobs);
   box.innerHTML = events.length
     ? timeline(events)
@@ -630,9 +570,9 @@ function renderGuide() {
       <div class="doc">
         <ol>
           <li><b>Zip your project.</b> You don't need to remove node_modules, build output or .env files. They are skipped automatically.</li>
-          <li><b>Upload it.</b> HaroLaunch detects the language, framework and build tool, and writes a README you can edit.</li>
-          <li><b>Create a GitHub token.</b> Use a <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener">fine-grained personal access token</a> with read and write access to Administration, Contents and Pages. It is only used for the publish you start.</li>
-          <li><b>Publish.</b> Static sites published to a public repository are deployed to GitHub Pages automatically. For React, Vue or Spring Boot projects, open the project and use the Vercel or Netlify button. Build settings are already in the repository.</li>
+          <li><b>Upload it.</b> HaroLaunch detects the language, framework and build tool, and writes a README you can edit. If your project has its own README, it is kept.</li>
+          <li><b>Create a GitHub token.</b> <a href="${NEW_TOKEN_URL}" target="_blank" rel="noopener">Open GitHub's form</a>, where the permissions are already filled in, choose "All repositories" and generate the token. It is only used for the publish you start.</li>
+          <li><b>Publish.</b> Static sites published to a public repository are deployed to GitHub Pages automatically. For React, Vue and other frontend projects, open the project and use the Vercel or Netlify button. Spring Boot projects get a Dockerfile that Render, Railway and Fly.io can run.</li>
           <li><b>Share it.</b> Turn on "Show on public page" for the projects you want people to see.</li>
         </ol>
         <div class="notice warn">${icon('alert')}<div>Uploaded code is never run on the HaroLaunch server. Builds happen on GitHub Pages or the host you choose.</div></div>
@@ -671,16 +611,19 @@ function bindStopActions(project) {
 }
 
 async function renderProject(id) {
-  let project = state.projects.find((p) => p.id === id);
+  const view = state.view;
+  let project;
   try {
     project = await api('/projects/' + id);
   } catch (error) {
-    if (!project) {
-      setBreadcrumbs({ label: 'Projects', href: '#/projects' }, { label: 'Not found' });
-      $('content').innerHTML = '<div class="page-head"><div><h1>Project not found</h1><p>It may have been deleted.</p></div></div><a class="btn" href="#/projects">Back to projects</a>';
-      return;
-    }
+    if (view !== state.view) return;
+    const missing = error.status === 404 || error.status === 400;
+    setBreadcrumbs({ label: 'Projects', href: '#/projects' }, { label: missing ? 'Not found' : 'Not loaded' });
+    $('content').innerHTML = `<div class="page-head"><div><h1>${missing ? 'Project not found' : 'The project could not be loaded'}</h1><p>${missing ? 'It may have been deleted.' : esc(error.message)}</p></div></div><a class="btn" href="#/projects">Back to projects</a>`;
+    return;
   }
+  if (view !== state.view) return;
+  replaceProject(project);
   const a = project.analysis || {};
   setBreadcrumbs({ label: 'Projects', href: '#/projects' }, { label: project.name });
 
@@ -688,7 +631,9 @@ async function renderProject(id) {
   if (a.staticSite && !project.deploymentUrl) {
     deploySection = '<p class="muted">This is a static site. Publish it to a public repository and it will be deployed to GitHub Pages automatically.</p>';
   } else if (!project.repositoryUrl) {
-    deploySection = '<p class="muted">Publish the project to GitHub first. You can then deploy it to Vercel or Netlify in one step.</p>';
+    deploySection = '<p class="muted">Publish the project to GitHub first. The deployment guide shows what comes after that.</p>';
+  } else if (!a.staticSite && a.projectType !== 'FRONTEND') {
+    deploySection = `<p class="muted">${a.framework === 'Spring Boot' ? 'This runs as a server. Create a web service from the repository on Render, Railway or Fly.io.' : 'Choose a host that can run this project.'} The deployment guide lists the steps.</p>`;
   } else if (!a.staticSite) {
     const repo = encodeURIComponent(project.repositoryUrl);
     deploySection = `<p class="muted">Import the repository into a host. Build settings are included in the repository.</p>
@@ -697,10 +642,10 @@ async function renderProject(id) {
         <a class="btn sm" target="_blank" rel="noopener" href="https://app.netlify.com/start/deploy?repository=${repo}">Deploy to Netlify</a>
       </div>`;
   } else {
-    deploySection = '<p class="muted">Deployed with GitHub Pages.</p>';
+    deploySection = `<p class="muted">${hostLabel(project.deploymentUrl) === 'pages' ? 'Deployed with GitHub Pages.' : 'Online at the address above.'}</p>`;
   }
 
-  const topics = [...languages(project), a.framework, a.buildTool, a.staticSite ? 'static site' : ''].filter(isTool);
+  const topics = [...languages(project.analysis?.language), a.framework, a.buildTool, a.staticSite ? 'static site' : ''].filter(isTool);
   const files = a.detectedFiles || [];
 
   $('content').innerHTML = `
@@ -790,8 +735,8 @@ async function renderProject(id) {
 
   if (project.deploymentUrl) {
     api(`/projects/${project.id}/deployment/status`).then((health) => {
+      if (view !== state.view) return;
       const el = $('liveStatus');
-      if (!el) return;
       el.innerHTML = health.live
         ? '<span class="status ok">Responding</span>'
         : `<span class="status error">Not responding${health.statusCode ? ` (HTTP ${health.statusCode})` : ''}</span>`;
@@ -823,24 +768,33 @@ function closeDialog() {
   $('dialog').classList.remove('open');
 }
 
+// Selecting text and letting go beside the dialog also ends in a click on the overlay, and must not close it.
+let pressedOverlay = false;
+$('dialog').addEventListener('pointerdown', (event) => { pressedOverlay = event.target === $('dialog'); });
 $('dialog').addEventListener('click', (event) => {
-  if (event.target === $('dialog') || event.target.closest('[data-close]')) closeDialog();
+  if ((event.target === $('dialog') && pressedOverlay) || event.target.closest('[data-close]')) closeDialog();
 });
 
 function replaceProject(updated) {
   state.projects = state.projects.map((p) => (p.id === updated.id ? updated : p));
 }
 
+function fileList(file) {
+  const transfer = new DataTransfer();
+  transfer.items.add(file);
+  return transfer.files;
+}
+
 function openUpload(file) {
   openDialog(`
     <form id="uploadForm">
-      <div class="dialog-header"><h2>New project</h2><p>Upload a ZIP file of your project. Up to 100 MB.</p></div>
+      <div class="dialog-header"><h2>New project</h2><p>Upload a ZIP file of your project. Up to ${MAX_UPLOAD_MB} MB.</p></div>
       <div class="dialog-body">
         <label class="dropzone" id="dropzone">
           ${icon('upload')}
           <b id="fileName">Choose a ZIP file</b>
           <small>or drag it here</small>
-          <input type="file" name="file" id="fileInput" accept=".zip,application/zip" hidden required>
+          <input type="file" name="file" id="fileInput" accept=".zip,application/zip" hidden>
         </label>
         <div class="field" style="margin-top:16px"><label for="projectName">Name</label><input id="projectName" name="name" maxlength="120" placeholder="Taken from the file name if empty"></div>
         <div class="field"><label for="projectDescription">Description</label><input id="projectDescription" name="description" maxlength="1000" placeholder="One sentence about what it does"></div>
@@ -851,25 +805,29 @@ function openUpload(file) {
 
   const input = $('fileInput');
   const zone = $('dropzone');
-  const showFile = () => { $('fileName').textContent = input.files[0]?.name || 'Choose a ZIP file'; };
+  const problem = () => {
+    const chosen = input.files[0];
+    if (!chosen) return 'Choose a ZIP file to upload.';
+    if (!/\.zip$/i.test(chosen.name)) return 'Only .zip files can be uploaded.';
+    return chosen.size > MAX_UPLOAD_MB * 1024 * 1024 ? `This file has ${Math.ceil(chosen.size / 1024 / 1024)} MB. The limit is ${MAX_UPLOAD_MB} MB; leave out folders such as node_modules.` : '';
+  };
+  const showFile = () => {
+    $('fileName').textContent = input.files[0]?.name || 'Choose a ZIP file';
+    $('uploadError').textContent = input.files[0] ? problem() : '';
+  };
   input.addEventListener('change', showFile);
   zone.addEventListener('dragover', (e) => { e.preventDefault(); zone.classList.add('over'); });
   zone.addEventListener('dragleave', () => zone.classList.remove('over'));
-  zone.addEventListener('drop', (e) => {
-    e.preventDefault();
-    zone.classList.remove('over');
-    if (e.dataTransfer.files[0]) { input.files = e.dataTransfer.files; showFile(); }
-  });
+  zone.addEventListener('drop', () => zone.classList.remove('over')); // the window's drop handler takes the file
   if (file) {
-    const transfer = new DataTransfer();
-    transfer.items.add(file);
-    input.files = transfer.files;
+    input.files = fileList(file);
     showFile();
   }
 
   $('uploadForm').addEventListener('submit', async (event) => {
     event.preventDefault();
-    if (!input.files[0]) { $('uploadError').textContent = 'Choose a ZIP file to upload.'; return; }
+    $('uploadError').textContent = problem();
+    if (problem()) return;
     const button = $('uploadSubmit');
     button.disabled = true;
     button.textContent = 'Uploading…';
@@ -886,12 +844,9 @@ function openUpload(file) {
   });
 }
 
-function slugify(name) {
-  return name.toLowerCase().replace(/[^a-z0-9._-]+/g, '-').replace(/^-+|-+$/g, '');
-}
-
 function openPublish(project) {
   const isStatic = !!project.analysis?.staticSite;
+  const published = /^https:\/\/github\.com\//.test(project.repositoryUrl || '') ? repoName(project.repositoryUrl) : '';
   openDialog(`
     <form id="publishForm">
       <div class="dialog-header"><h2>Publish to GitHub</h2><p>Your code is pushed to the repository in a single commit.</p></div>
@@ -900,19 +855,19 @@ function openPublish(project) {
         <div class="field">
           <label for="githubToken">GitHub token</label>
           <input id="githubToken" name="githubToken" type="password" autocomplete="off" required>
-          <div class="hint">Fine-grained token with Administration, Contents and Pages access. Not stored.</div>
+          <div class="hint">Not stored. <a href="${NEW_TOKEN_URL}" target="_blank" rel="noopener">Create a token</a> with the permissions filled in, for all repositories.</div>
         </div>
         <div class="field">
           <label for="destination">Repository</label>
-          <select id="destination" name="destination"><option value="new">Create a new repository</option><option value="existing">Use an existing repository</option></select>
+          <select id="destination" name="destination"><option value="new">Create a new repository</option><option value="existing" ${published ? 'selected' : ''}>Use an existing repository</option></select>
         </div>
-        <div id="newRepoFields">
+        <div id="newRepoFields" class="${published ? 'hidden' : ''}">
           <div class="field"><label for="repositoryName">Repository name</label><input id="repositoryName" name="repositoryName" value="${esc(slugify(project.name))}" maxlength="100"></div>
-          <div class="field"><label for="repoDescription">Description</label><input id="repoDescription" name="description" value="${esc(project.description || '')}" maxlength="500"></div>
+          <div class="field"><label for="repoDescription">Description</label><input id="repoDescription" name="description" value="${esc((project.description || '').slice(0, 350))}" maxlength="350"></div>
           <label class="checkbox"><input type="checkbox" name="isPrivate" ${isStatic ? '' : 'checked'}> Private repository</label>
         </div>
-        <div id="existingRepoFields" class="hidden">
-          <div class="field"><label for="existingRepository">Repository</label><input id="existingRepository" name="existingRepository" placeholder="owner/name" maxlength="150"><div class="hint">Files that are not in your upload are kept.</div></div>
+        <div id="existingRepoFields" class="${published ? '' : 'hidden'}">
+          <div class="field"><label for="existingRepository">Repository</label><input id="existingRepository" name="existingRepository" value="${esc(published)}" placeholder="owner/name" maxlength="150"><div class="hint">Files that are not in your upload are kept.</div></div>
         </div>
         <div class="field" style="margin-top:14px"><label for="branch">Branch</label><input id="branch" name="branch" placeholder="Default branch" maxlength="100"></div>
         <div class="form-error" id="publishError"></div>
@@ -956,22 +911,26 @@ async function showPublishProgress(jobId, project) {
     <div class="dialog-body" id="publishStatus"><div class="progress-bar"><span></span></div><div class="subtle" style="font-size:12.5px">You can close this window. The result will appear under Activity.</div></div>
     <div class="dialog-footer"><button class="btn" data-close>Close</button></div>`);
 
-  for (let attempt = 0; attempt < 120; attempt++) {
-    await new Promise((resolve) => setTimeout(resolve, 2000));
+  const status = $('publishStatus');
+  for (let attempt = 0, unanswered = 0; attempt < 240 && unanswered < 30; attempt++) {
+    await new Promise((resolve) => setTimeout(resolve, 1000));
     let job;
     try {
       job = await api('/publishing-jobs/' + jobId);
+      unanswered = 0;
     } catch (error) {
-      return;
+      if (error.status === 404) return; // deleted together with its project
+      unanswered++; // the publish goes on without us, so a lost connection is no reason to stop asking
+      continue;
     }
     if (job.status === 'RUNNING') continue;
 
     await loadProjects();
     loadJobs();
-    const dialogOpen = $('dialog').classList.contains('open') && $('publishStatus');
+    const dialogOpen = $('dialog').classList.contains('open') && status.isConnected;
     if (job.status === 'SUCCEEDED') {
       if (dialogOpen) {
-        $('publishStatus').innerHTML = `
+        status.innerHTML = `
           <div class="notice success">${icon('check')}<div>Published to GitHub.</div></div>
           <dl class="kv">
             <div><dt>Repository</dt><dd><a href="${esc(job.repositoryUrl)}" target="_blank" rel="noopener">${esc(repoName(job.repositoryUrl))}</a></dd></div>
@@ -982,7 +941,7 @@ async function showPublishProgress(jobId, project) {
         toast('Published ' + project.name + ' to GitHub.');
       }
     } else {
-      if (dialogOpen) $('publishStatus').innerHTML = `<div class="notice error">${icon('alert')}<div>${esc(job.errorMessage || 'Publishing failed.')}</div></div>`;
+      if (dialogOpen) status.innerHTML = `<div class="notice error">${icon('alert')}<div>${esc(job.errorMessage || 'Publishing failed.')}</div></div>`;
       else toast(job.errorMessage || 'Publishing failed.', true);
     }
     if (location.hash === '#/projects/' + project.id) route();
@@ -1085,8 +1044,7 @@ async function setPortfolio(project, visible) {
 
 async function downloadArchive(project) {
   try {
-    const response = await fetch(`${API}/projects/${project.id}/archive`, { headers: { Authorization: 'Bearer ' + state.token } });
-    if (!response.ok) throw new Error('The archive could not be downloaded.');
+    const response = await request(`/projects/${project.id}/archive`);
     const url = URL.createObjectURL(await response.blob());
     const link = Object.assign(document.createElement('a'), { href: url, download: project.originalFilename || 'project.zip' });
     document.body.appendChild(link);
@@ -1217,15 +1175,20 @@ window.addEventListener('dragleave', () => {
   if (!dragDepth) $('dropHint').classList.remove('open');
 });
 window.addEventListener('dragover', (event) => { if (hasFiles(event)) event.preventDefault(); });
+// A file that nobody takes would be opened by the browser in place of this page.
 window.addEventListener('drop', (event) => {
-  if (!hasFiles(event) || $('dialog').classList.contains('open')) return;
+  if (!hasFiles(event)) return;
   event.preventDefault();
   dragDepth = 0;
   $('dropHint').classList.remove('open');
-  if (!appVisible()) return;
+  const dialogOpen = $('dialog').classList.contains('open');
+  if (!appVisible() || (dialogOpen && !$('uploadForm'))) return;
   const file = Array.from(event.dataTransfer.files).find((f) => /\.zip$/i.test(f.name));
-  if (file) openUpload(file);
-  else toast('Only .zip files can be uploaded.', true);
+  if (!file) toast('Only .zip files can be uploaded.', true);
+  else if (dialogOpen) {
+    $('fileInput').files = fileList(file);
+    $('fileInput').dispatchEvent(new Event('change'));
+  } else openUpload(file);
 });
 
 start();

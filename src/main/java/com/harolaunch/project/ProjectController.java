@@ -1,12 +1,14 @@
 package com.harolaunch.project;
 
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.UUID;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
 import com.harolaunch.github.GitHubPublisher;
+import org.springframework.http.ContentDisposition;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
@@ -32,7 +34,9 @@ public class ProjectController {
     private final ProjectService projects;
     public ProjectController(ProjectService projects) { this.projects = projects; }
 
-    public record ReadmeRequest(@NotBlank @Size(max = 50000) String readme) {}
+    private static final String README_MESSAGE = "README must contain 1 to 50,000 characters.";
+
+    public record ReadmeRequest(@NotBlank(message = README_MESSAGE) @Size(max = 50000, message = README_MESSAGE) String readme) {}
     public record PublishRequest(@NotBlank @Size(max = 500) String githubToken,
                                  @Size(max = 100) String repositoryName,
                                  @Size(max = 500) String description, boolean isPrivate,
@@ -51,10 +55,10 @@ public class ProjectController {
 
     @GetMapping("/projects/{id}/archive")
     ResponseEntity<Resource> archive(Authentication auth, @PathVariable UUID id) {
-        ProjectService.ProjectArchive archive = projects.archive(ownerId(auth), id);
+        ProjectService.Download archive = projects.archive(ownerId(auth), id);
         return ResponseEntity.ok().contentType(MediaType.APPLICATION_OCTET_STREAM)
-                .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"" + archive.filename() + "\"")
-                .body(archive.resource());
+                .header(HttpHeaders.CONTENT_DISPOSITION, ContentDisposition.attachment().filename(archive.filename(), StandardCharsets.UTF_8).build().toString())
+                .body(archive.file());
     }
 
     @DeleteMapping("/projects/{id}")
@@ -109,7 +113,7 @@ public class ProjectController {
     }
 
     @GetMapping("/projects/{id}/deployment-guide")
-    ProjectService.DeploymentGuide deploymentGuide(Authentication auth, @PathVariable UUID id) {
+    DeploymentGuide deploymentGuide(Authentication auth, @PathVariable UUID id) {
         return projects.deploymentGuide(ownerId(auth), id);
     }
 

@@ -1,16 +1,20 @@
 package com.harolaunch.project;
 
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.UUID;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.PrePersist;
 import jakarta.persistence.Table;
+import org.hibernate.annotations.DynamicUpdate;
 
+/** Updates write only the changed columns, so changes made at the same time to different fields are all kept. */
 @Entity
+@DynamicUpdate
 @Table(name = "projects")
-public class Project {
+public class Project implements ProjectSummary {
     @Id private UUID id;
     @Column(name = "owner_id", nullable = false) private UUID ownerId;
     @Column(nullable = false, length = 120) private String name;
@@ -31,7 +35,8 @@ public class Project {
         this.originalFilename = originalFilename; this.archivePath = archivePath;
         this.analysisJson = analysisJson; this.readmeContent = readmeContent;
     }
-    @PrePersist void initialize() { id = UUID.randomUUID(); createdAt = Instant.now(); }
+    /** The database keeps microseconds; rounding here means the first response already shows the stored value. */
+    @PrePersist void initialize() { id = UUID.randomUUID(); createdAt = Instant.now().truncatedTo(ChronoUnit.MICROS); }
     public UUID getId() { return id; }
     public UUID getOwnerId() { return ownerId; }
     public String getName() { return name; }
@@ -45,7 +50,6 @@ public class Project {
     public boolean isPortfolioPublic() { return portfolioPublic; }
     public Instant getCreatedAt() { return createdAt; }
     public void setReadmeContent(String value) { readmeContent = value; }
-    public void setRepositoryUrl(String value) { repositoryUrl = value; }
     public void setDeploymentUrl(String value) { deploymentUrl = value; }
     public void setPortfolioPublic(boolean value) { portfolioPublic = value; }
 }

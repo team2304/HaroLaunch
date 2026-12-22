@@ -42,9 +42,9 @@ flowchart LR
 | Step | What happens |
 |---|---|
 | **Upload** | ZIP is validated (zip-slip, zip-bomb and size guards). Secrets (`.env`, keys) and junk folders (`node_modules`, `target`, `.venv`…) are dropped. A single wrapping folder is flattened. |
-| **Analyze** | Detects Spring Boot, Java, React, Vite, Next.js, Vue, Angular, Django, Python web apps, Android and static sites from marker files. |
-| **README** | Generates a README with a tech-stack table and the *real* run command for the stack. Editable, and can be regenerated with live and source links. |
-| **Publish** | Creates (or updates) a GitHub repository with a single commit through the Git Data API. Runs on a bounded background worker pool. Keeps executable bits on `mvnw`/`gradlew`. Commits `netlify.toml`, `vercel.json` or a production `Dockerfile` when the project needs one. |
+| **Analyze** | Detects Spring Boot, Java, React, Vite, Next.js, Vue, Angular, Django, Python web apps, Android and static sites from the project's build files. |
+| **README** | Keeps the README in your ZIP. Without one, generates a README with a tech-stack table and the *real* run command for the stack. Editable, and can be regenerated with live and source links. |
+| **Publish** | Creates (or updates) a GitHub repository with a single commit through the Git Data API. Runs on a bounded background worker pool. Makes `mvnw`, `gradlew` and `*.sh` executable with Unix line endings. Commits `netlify.toml`, `vercel.json` or a production `Dockerfile` when the project needs one. |
 | **Deploy** | Public static sites go live on **GitHub Pages automatically**. Other frontends get **one-click Deploy to Vercel/Netlify**. Spring Boot gets a multi-stage Dockerfile. |
 | **Showcase** | A profile-style overview with a year of launch activity, a live/down health badge, a launch checklist per project, and a public portfolio page at `/u/{slug}` with live previews and source buttons. |
 
@@ -58,7 +58,7 @@ flowchart LR
 |---|---|
 | <img src="docs/screenshots/command-palette.png" alt="Command palette"> | <img src="docs/screenshots/portfolio.png" alt="Portfolio"> |
 
-**Working in the dashboard:** `Ctrl/⌘ K` opens a command menu for jumping to any project, `N` starts a new project and `/` filters the project list. You can drop a ZIP file anywhere on the page to upload it. While a publish is running the dialog polls the real job status, and the result is kept under Activity.
+**Working in the dashboard:** `Ctrl/⌘ K` opens a command menu for jumping to any project, `N` starts a new project and `/` filters the project list. You can drop a ZIP file anywhere on the page to upload it. While a publish is running the dialog polls the real job status, and the result is kept under Activity. Editing the project meanwhile is safe.
 
 ## Architecture
 
@@ -76,7 +76,7 @@ flowchart TB
         GH[github<br/>GitHubPublisher → GitHubClient]
         DEP[deploy<br/>DeployLinks · LinkHealthChecker]
         PORT[portfolio<br/>public read API]
-        ERR[ApiExceptionHandler<br/>RFC 7807 problem details]
+        ERR[ApiExceptionHandler<br/>RFC 9457 problem details]
     end
     DB[(PostgreSQL<br/>Flyway migrations)]
     FS[(Archive storage<br/>volume)]
@@ -95,18 +95,19 @@ flowchart TB
 auth/        accounts, BCrypt hashing, JWT issue/verify
 common/      security config, JWT filter, problem-detail error handling
 project/     upload storage, stack analyzer, README generator, async publishing worker
-github/      GitHubClient seam (HTTP impl) + GitHubPublisher (blobs → tree → commit → ref → Pages)
+github/      GitHubClient seam (HTTP impl) + GitHubPublisher (trees → commit → ref → Pages)
 deploy/      Vercel/Netlify deploy links, SSRF-safe live-link health checker
 portfolio/   public portfolio API and /u/{slug} page route
 ```
 
 ## Engineering highlights
 
-- **Security first:** stateless JWT auth with a validated HMAC key and BCrypt passwords. Zip-slip and zip-bomb protection, secret files never published. GitHub tokens are used for a single job and **never stored or logged**. The link checker refuses loopback, private and link-local hosts (SSRF guard). Errors use RFC 7807 problem details, and internal messages never leak.
-- **Asynchronous publishing:** a bounded `ThreadPoolTaskExecutor` (2 workers, queue of 20, back-pressure on overflow). Job state is persisted, and jobs interrupted by a restart are recovered on startup.
-- **Testable design:** GitHub access sits behind a `GitHubClient` interface, so the full publish flow (repo root flattening, README replacement, executable modes, Pages enablement and failure handling) is unit-tested with Mockito and no network.
-- **Correct HTTP semantics:** 404 for missing or foreign resources, 400 for bad input, 502 for upstream GitHub failures, 500 without leaking details.
-- **Schema evolution:** versioned Flyway migrations (V1–V4), Hibernate in `validate` mode, and backward-compatible JSON for projects analyzed by older versions.
+- **Security first:** stateless JWT auth with a validated HMAC key and BCrypt passwords. Zip-slip and zip-bomb protection, secret files never published. GitHub tokens are used for a single job and **never stored or logged**. The link checker refuses loopback, private and link-local hosts (SSRF guard). A content security policy allows only the app's own scripts. Errors use RFC 9457 problem details, and internal messages never leak.
+- **Asynchronous publishing:** a bounded `ThreadPoolTaskExecutor` (2 workers, queue of 20, back-pressure on overflow). Job state is persisted, the database allows one running publish per project, and jobs interrupted by a restart are marked as failed on startup.
+- **Few requests, little data:** text files travel to GitHub in batches of up to 100 per request instead of one request each. Skipped folders such as `node_modules` are never unpacked. Pages are compressed, and unchanged files are answered with 304.
+- **Testable design:** GitHub access sits behind a `GitHubClient` interface. The tests publish to an in-memory GitHub that follows the documented rules of the real one, and check what ends up in the repository.
+- **Correct HTTP semantics:** 401 without a valid sign-in, 404 for missing or foreign resources, 409 for conflicts, 400 for bad input, 502 for upstream GitHub failures, 500 without leaking details.
+- **Schema evolution:** versioned Flyway migrations (V1–V5), Hibernate in `validate` mode, and backward-compatible JSON for projects analyzed by older versions.
 - **Ops-ready:** multi-stage Docker image running as a non-root user, Compose with health checks, Actuator health, and CI on every push.
 
 ## Tech stack
@@ -119,7 +120,7 @@ portfolio/   public portfolio API and /u/{slug} page route
 | Auth | JWT (jjwt 0.12), BCrypt |
 | Integrations | GitHub REST API (Git Data, Pages), Vercel and Netlify deploy links |
 | Frontend | Vanilla JavaScript single-page app with hash routing and no build step. Hand-written CSS in the style of a GitHub profile (Mona Sans, shields-style badges, a contribution-style activity graph) over a generated contour-map backdrop |
-| Testing | JUnit 5, AssertJ, Mockito, MockMvc, embedded PostgreSQL for local runs |
+| Testing | JUnit, AssertJ, Mockito, embedded PostgreSQL, Node's test runner for the frontend helpers |
 | DevOps | Docker, Docker Compose, GitHub Actions |
 
 ## Run it
@@ -131,7 +132,7 @@ Copy-Item .env.example .env      # then set JWT_SECRET (see below)
 docker compose up --build
 ```
 
-Open <http://localhost:8080>. On Windows you can also double-click `Start-HaroLaunch.bat`, which creates the signing key, starts Docker and opens the browser. `Stop-HaroLaunch.bat` stops it while keeping your data.
+Open <http://localhost:8080>. On Windows you can also double-click `Start-HaroLaunch.bat`, which creates the signing key, starts Docker and opens the browser. Without Docker it uses option 2. `Stop-HaroLaunch.bat` stops the containers while keeping your data. Set `HAROLAUNCH_PORT` if port 8080 is taken.
 
 Generate a `JWT_SECRET` (base64, at least 32 bytes):
 
@@ -141,10 +142,14 @@ Generate a `JWT_SECRET` (base64, at least 32 bytes):
 
 ### Option 2: No Docker, no database install
 
-Needs JDK 21 and Maven. This starts an embedded PostgreSQL and the app:
+Needs JDK 21 and Maven. This starts an embedded PostgreSQL and the app. Accounts and projects are kept in `~/.harolaunch/postgres` and `data/projects`:
+
+```powershell
+.\run-local.ps1 -Demo      # finds an installed JDK 21 even when PATH has an older Java
+```
 
 ```bash
-mvn -q test-compile exec:java -Dexec.mainClass=com.harolaunch.LocalDemoServer -Dexec.classpathScope=test
+mvn -q spring-boot:test-run -Dspring-boot.run.main-class=com.harolaunch.LocalDemoServer
 ```
 
 ### Option 3: Your own PostgreSQL
@@ -153,11 +158,12 @@ Create a `harolaunch` database and user, fill in `.env`, then run `.\run-local.p
 
 ## Publishing to GitHub
 
-Create a [fine-grained personal access token](https://github.com/settings/personal-access-tokens/new) with **Administration**, **Contents** and **Pages** set to read & write, then paste it into the publish dialog. HaroLaunch uses it for that publish only.
+Create a [fine-grained personal access token](https://github.com/settings/personal-access-tokens/new?name=HaroLaunch&administration=write&contents=write&pages=write&workflows=write) (the link fills in the permissions) for all repositories, then paste it into the publish dialog. It needs **Administration**, **Contents** and **Pages** set to read & write, and **Workflows** when the project contains `.github/workflows`. HaroLaunch uses it for that publish only.
 
 - **New repository:** created with your chosen visibility. A *public* static site goes live on `https://<you>.github.io/<repo>/` automatically (it can take a minute to appear).
-- **Existing repository:** files are committed on top of the chosen branch. Files not in your upload are kept.
-- **Limits:** 100 MB upload, 250 MB unpacked, 5,000 entries. Publishing allows up to 300 files / 50 MB, with no file over 20 MB.
+- **Existing repository:** files are committed on top of the chosen branch. Files not in your upload are kept. An empty repository works too.
+- **GitHub Enterprise Server:** set `GITHUB_API_URL` to its API address, such as `https://git.example.com/api/v3`.
+- **Limits:** 100 MB upload, 250 MB unpacked, 5,000 files; skipped folders such as `node_modules` do not count towards the last two. Publishing allows up to 300 files / 50 MB, with no file over 20 MB.
 
 ## API
 
@@ -181,10 +187,11 @@ Create a [fine-grained personal access token](https://github.com/settings/person
 ## Tests
 
 ```bash
-mvn verify
+mvn verify                               # unit tests, and the whole app over HTTP with a real PostgreSQL
+node --test "src/test/js/*.test.js"      # frontend helpers, needs Node 22
 ```
 
-The tests cover ZIP hygiene and zip-slip rejection, stack detection, the full GitHub publish flow against a mocked client, Pages success, skip and failure paths, deploy links, SSRF-guarded health checks, README generation, error mapping and routing.
+The tests cover ZIP hygiene and archives written by different tools, stack detection, the full publish flow against an in-memory GitHub, simultaneous edits and publishes, database migrations, SSRF-guarded health checks, README generation, error answers, compression and caching, and the README preview.
 
 ## Roadmap
 

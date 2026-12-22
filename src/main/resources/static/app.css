@@ -420,6 +420,8 @@ details.files ul { margin: 8px 0 0; padding-left: 18px; font: 12px/1.9 var(--mon
 .markdown h1 { font-size: 30px; font-weight: 600; margin: 20px 0 16px; padding-bottom: 8px; border-bottom: 1px solid var(--border-soft); }
 .markdown h2 { font-size: 22px; font-weight: 600; margin: 26px 0 14px; padding-bottom: 6px; border-bottom: 1px solid var(--border-soft); }
 .markdown h3 { font-size: 17px; font-weight: 600; margin: 22px 0 10px; }
+.markdown h4, .markdown h5, .markdown h6 { font-size: 15px; font-weight: 600; margin: 20px 0 8px; }
+.markdown blockquote { margin: 0 0 16px; padding-left: 14px; border-left: 3px solid var(--border); color: var(--fg-2); }
 .markdown p, .markdown ul, .markdown ol, .markdown table, .markdown pre { margin: 0 0 16px; }
 .markdown ul, .markdown ol { padding-left: 2em; }
 .markdown li + li { margin-top: 4px; }

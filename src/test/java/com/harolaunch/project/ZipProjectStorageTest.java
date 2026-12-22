@@ -3,125 +3,62 @@ package com.harolaunch.project;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import java.io.ByteArrayOutputStream;
 import java.nio.file.Path;
-import java.util.List;
-import java.util.Set;
+import java.util.Locale;
 import java.util.UUID;
-import java.util.zip.ZipEntry;
-import java.util.zip.ZipOutputStream;
+import com.harolaunch.support.Zips;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.springframework.mock.web.MockMultipartFile;
 
 class ZipProjectStorageTest {
+    @TempDir Path root;
+    private ZipProjectStorage storage;
 
-    @TempDir Path storageRoot;
+    @BeforeEach
+    void setUp() { storage = new ZipProjectStorage(root.toString()); }
 
-    static byte[] zip(String... paths) throws Exception {
-        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
-        try (ZipOutputStream out = new ZipOutputStream(bytes)) {
-            for (String path : paths) {
-                out.putNextEntry(new ZipEntry(path));
-                out.write(("content of " + path).getBytes());
-                out.closeEntry();
-            }
-        }
-        return bytes.toByteArray();
+    private static MockMultipartFile upload(String filename, byte[] content) {
+        return new MockMultipartFile("file", filename, "application/zip", content);
     }
 
     @Test
-    void ignoresDependencyAndBuildFoldersAtAnyDepth() {
-        assertThat(ZipProjectStorage.ignored("node_modules/react/index.js")).isTrue();
-        assertThat(ZipProjectStorage.ignored("web/node_modules/x.js")).isTrue();
-        assertThat(ZipProjectStorage.buildOutput("target/app.jar")).isTrue();
-        assertThat(ZipProjectStorage.buildOutput("src/build/tool.js")).isFalse();
-        assertThat(ZipProjectStorage.ignored("api/.venv/lib/site.py")).isTrue();
-        assertThat(ZipProjectStorage.ignored("src/__pycache__/a.pyc")).isTrue();
-        assertThat(ZipProjectStorage.ignored(".DS_Store")).isTrue();
-        assertThat(ZipProjectStorage.ignored("src/main/java/App.java")).isFalse();
-        assertThat(ZipProjectStorage.ignored("src/build.js")).isFalse();
+    void storesTheUploadUnchanged() throws Exception {
+        byte[] zip = Zips.of("myapp/pom.xml", "<project/>", "myapp/node_modules/x.js", "x");
+        Path stored = storage.store(upload("myapp.zip", zip), UUID.randomUUID());
+        assertThat(stored).startsWith(root).hasBinaryContent(zip);
     }
 
     @Test
-    void keepsEnvExampleButDropsSecrets() {
-        assertThat(ZipProjectStorage.ignored(".env.example")).isFalse();
-        assertThat(ZipProjectStorage.ignored("app/.env.local")).isTrue();
-        assertThat(ZipProjectStorage.ignored("certs/server.pem")).isTrue();
+    void refusedUploadLeavesNothingBehind() {
+        for (byte[] zip : new byte[][]{"not a zip".getBytes(), Zips.of("../evil", "x"), new Zips.Raw().unreadable("index.html").build()})
+            assertThatThrownBy(() -> storage.store(upload("x.zip", zip), UUID.randomUUID())).isInstanceOf(IllegalArgumentException.class);
+        assertThat(root).isEmptyDirectory();
     }
 
     @Test
-    void commonRootDetectedWhenEverythingSitsInOneFolder() {
-        assertThat(ZipProjectStorage.commonRoot(List.of("app/pom.xml", "app/src/A.java"))).isEqualTo("app/");
+    void refusesEmptyAndNonZipFiles() {
+        byte[] zip = Zips.of("index.html", "x");
+        assertThatThrownBy(() -> storage.store(upload("x.zip", new byte[0]), UUID.randomUUID())).hasMessageContaining("ZIP");
+        assertThatThrownBy(() -> storage.store(upload("x.rar", zip), UUID.randomUUID())).hasMessageContaining("ZIP");
+        assertThatThrownBy(() -> storage.store(upload(null, zip), UUID.randomUUID())).hasMessageContaining("ZIP");
     }
 
     @Test
-    void noCommonRootForMixedTopLevel() {
-        assertThat(ZipProjectStorage.commonRoot(List.of("app/pom.xml", "README.md"))).isEmpty();
+    void acceptsAnUpperCaseExtensionInEveryLocale() throws Exception {
+        Locale before = Locale.getDefault();
+        try {
+            Locale.setDefault(Locale.forLanguageTag("tr")); // "ZIP" in lower case is "zıp" in Turkish
+            assertThat(storage.store(upload("PROJECT.ZIP", Zips.of("index.html", "x")), UUID.randomUUID())).exists();
+        } finally { Locale.setDefault(before); }
     }
 
     @Test
-    void noCommonRootForSingleRootFile() {
-        assertThat(ZipProjectStorage.commonRoot(List.of("index.html"))).isEmpty();
-    }
-
-    @Test
-    void stripRemovesRootPrefix() {
-        assertThat(ZipProjectStorage.strip("app/src/A.java", "app/")).isEqualTo("src/A.java");
-        assertThat(ZipProjectStorage.strip("index.html", "")).isEqualTo("index.html");
-    }
-
-    @Test
-    void executableDetection() {
-        assertThat(ZipProjectStorage.executable("mvnw")).isTrue();
-        assertThat(ZipProjectStorage.executable("backend/gradlew")).isTrue();
-        assertThat(ZipProjectStorage.executable("scripts/deploy.sh")).isTrue();
-        assertThat(ZipProjectStorage.executable("mvnw.cmd")).isFalse();
-        assertThat(ZipProjectStorage.executable("src/App.java")).isFalse();
-    }
-
-    @Test
-    void storeReturnsRootStrippedPathsWithoutJunk() throws Exception {
-        var storage = new ZipProjectStorage(storageRoot.toString());
-        var upload = new MockMultipartFile("file", "myapp.zip", "application/zip",
-                zip("myapp/pom.xml", "myapp/src/main/java/App.java", "myapp/node_modules/x.js"));
-        var stored = storage.store(upload, UUID.randomUUID());
-        assertThat(stored.files()).isEqualTo(Set.of("pom.xml", "src/main/java/App.java"));
-        assertThat(stored.path()).exists();
-    }
-
-    @Test
-    void rejectsZipSlip() throws Exception {
-        var storage = new ZipProjectStorage(storageRoot.toString());
-        var upload = new MockMultipartFile("file", "evil.zip", "application/zip", zip("../../etc/passwd"));
-        assertThatThrownBy(() -> storage.store(upload, UUID.randomUUID()))
-                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("unsafe");
-    }
-
-    @Test
-    void macOsMetadataDoesNotBreakRootFlattening() throws Exception {
-        var storage = new ZipProjectStorage(storageRoot.toString());
-        var upload = new MockMultipartFile("file", "myapp.zip", "application/zip",
-                zip("myapp/index.html", "__MACOSX/myapp/._index.html", "myapp/._style.css", "myapp/style.css"));
-        assertThat(storage.store(upload, UUID.randomUUID()).files()).isEqualTo(Set.of("index.html", "style.css"));
-    }
-
-    @Test
-    void hugeNodeModulesDoesNotHitEntryLimit() throws Exception {
-        var storage = new ZipProjectStorage(storageRoot.toString());
-        String[] paths = new String[6001];
-        paths[0] = "web/package.json";
-        for (int i = 1; i < paths.length; i++) paths[i] = "web/node_modules/pkg" + i + "/index.js";
-        var upload = new MockMultipartFile("file", "web.zip", "application/zip", zip(paths));
-        assertThat(storage.store(upload, UUID.randomUUID()).files()).containsExactly("package.json");
-    }
-
-    @Test
-    void buildOutputFoldersAreOnlyDroppedAtProjectRoot() throws Exception {
-        var storage = new ZipProjectStorage(storageRoot.toString());
-        var upload = new MockMultipartFile("file", "api.zip", "application/zip",
-                zip("api/pom.xml", "api/target/app.jar", "api/src/main/java/com/acme/build/BuildService.java", "api/web/dist/keep.js"));
-        assertThat(storage.store(upload, UUID.randomUUID()).files())
-                .containsExactlyInAnyOrder("pom.xml", "src/main/java/com/acme/build/BuildService.java", "web/dist/keep.js");
+    void deletesAnArchive() throws Exception {
+        Path stored = storage.store(upload("x.zip", Zips.of("index.html", "x")), UUID.randomUUID());
+        storage.delete(stored);
+        assertThat(stored).doesNotExist();
+        storage.delete(stored); // already gone: nothing to do
     }
 }

@@ -20,10 +20,15 @@ public class AuthController {
 
     public AuthController(AuthService authService) { this.authService = authService; }
 
-    public record RegisterRequest(@Email @NotBlank String email,
-                                 @NotBlank @Size(min = 2, max = 80) String displayName,
-                                 @NotBlank @Size(min = 12, max = 72) String password) {}
-    public record LoginRequest(@Email @NotBlank String email, @NotBlank String password) {}
+    private static final String EMAIL_MESSAGE = "Enter a valid email address.";
+    private static final String NAME_MESSAGE = "Name must be 2 to 80 characters.";
+    private static final String PASSWORD_MESSAGE = "Password must be 12 to 72 characters.";
+
+    public record RegisterRequest(@NotBlank(message = EMAIL_MESSAGE) @Email(message = EMAIL_MESSAGE) String email,
+                                 @NotBlank(message = NAME_MESSAGE) @Size(min = 2, max = 80, message = NAME_MESSAGE) String displayName,
+                                 @NotBlank(message = PASSWORD_MESSAGE) @Size(min = 12, max = 72, message = PASSWORD_MESSAGE) String password) {}
+    public record LoginRequest(@NotBlank(message = EMAIL_MESSAGE) @Email(message = EMAIL_MESSAGE) String email,
+                               @NotBlank(message = "Enter your password.") String password) {}
     public record AuthResponse(String accessToken, String tokenType, long expiresInSeconds,
                                DeveloperSummary user) {}
     public record DeveloperSummary(String id, String email, String displayName, String role, String profileSlug) {}

@@ -32,8 +32,7 @@ public class PortfolioController {
     public PublicPortfolio get(@PathVariable String slug) {
         DeveloperAccount account = accounts.findByProfileSlug(slug)
                 .orElseThrow(() -> new NotFoundException("Portfolio was not found."));
-        List<PublicProject> published = projects.findAllByOwnerIdOrderByCreatedAtDesc(account.getId()).stream()
-                .filter(project -> project.isPortfolioPublic())
+        List<PublicProject> published = projects.findSummariesByOwnerIdAndPortfolioPublicTrueOrderByCreatedAtDesc(account.getId()).stream()
                 .map(project -> {
                     try {
                         var analysis = json.readTree(project.getAnalysisJson());

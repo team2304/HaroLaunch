@@ -1,5 +1,7 @@
 package com.harolaunch.deploy;
 
+import java.io.IOException;
+import java.io.InputStream;
 import java.net.Inet4Address;
 import java.net.Inet6Address;
 import java.net.InetAddress;
@@ -31,9 +33,7 @@ public class LinkHealthChecker {
             URI target = URI.create(url);
             if (!isPublicHost(target.getHost())) return down(url);
             for (int hop = 0; hop <= MAX_REDIRECTS; hop++) {
-                HttpRequest request = HttpRequest.newBuilder(target).timeout(Duration.ofSeconds(5))
-                        .header("User-Agent", "HaroLaunch-LinkCheck/1.0").GET().build();
-                HttpResponse<Void> response = http.send(request, HttpResponse.BodyHandlers.discarding());
+                HttpResponse<?> response = request(target);
                 int status = response.statusCode();
                 if (status < 300 || status >= 400) return new Health(url, status >= 200 && status < 300, status, Instant.now());
                 URI next = safeRedirect(target, response.headers().firstValue("Location").orElse(null));
@@ -47,6 +47,15 @@ public class LinkHealthChecker {
         } catch (Exception exception) {
             return down(url);
         }
+    }
+
+    /** Reads only the headers: the page itself could be a download or stream that takes longer than any timeout. */
+    HttpResponse<?> request(URI target) throws IOException, InterruptedException {
+        HttpRequest request = HttpRequest.newBuilder(target).timeout(Duration.ofSeconds(5))
+                .header("User-Agent", "HaroLaunch-LinkCheck/1.0").GET().build();
+        HttpResponse<InputStream> response = http.send(request, HttpResponse.BodyHandlers.ofInputStream());
+        response.body().close();
+        return response;
     }
 
     /** Resolves a redirect Location against the current URL; null unless it is HTTPS to a public host. */
